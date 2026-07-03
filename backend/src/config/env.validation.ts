@@ -1,0 +1,25 @@
+import * as Joi from 'joi';
+
+export const envValidationSchema = Joi.object({
+  NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
+  PORT: Joi.number().default(4000),
+  API_PREFIX: Joi.string().default('api/v1'),
+  CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
+  JWT_SECRET: Joi.string().min(24).required(),
+  JWT_EXPIRES_IN: Joi.string().default('1h'),
+  DATABASE_HOST: Joi.string().required(),
+  DATABASE_PORT: Joi.number().default(5432),
+  DATABASE_USER: Joi.string().required(),
+  DATABASE_PASSWORD: Joi.string().required(),
+  DATABASE_NAME: Joi.string().required(),
+  REDIS_HOST: Joi.string().required(),
+  REDIS_PORT: Joi.number().default(6379),
+  RABBITMQ_URL: Joi.string().uri().required(),
+  AGENT_SHARED_SECRET: Joi.string().min(16).required(),
+  OLT_CREDENTIAL_ENCRYPTION_KEY: Joi.string().min(32).required(),
+  INITIAL_ORG_NAME: Joi.string().allow('').optional(),
+  INITIAL_ORG_SLUG: Joi.string().allow('').optional(),
+  INITIAL_ADMIN_NAME: Joi.string().allow('').optional(),
+  INITIAL_ADMIN_EMAIL: Joi.string().email().allow('').optional(),
+  INITIAL_ADMIN_PASSWORD: Joi.string().min(12).allow('').optional(),
+});
