@@ -1,9 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
-import { OltCredentialStatus, OltEventType } from '../../common/enums';
+import { OltAccessProtocol, OltCredentialStatus, OltEventType } from '../../common/enums';
+import { Onu } from '../onus/onu.entity';
+import { Organization } from '../organizations/organization.entity';
+import { OnuHistory } from '../telemetry/onu-history.entity';
+import { RxHistory } from '../telemetry/rx-history.entity';
 import { AgentOltEventDto, AgentOltUserDto } from './dto/agent-olt-user.dto';
 import { CreateOltCredentialDto } from './dto/create-olt-credential.dto';
 import { CreateOltDto } from './dto/create-olt.dto';
@@ -12,6 +16,9 @@ import { OltCredential } from './olt-credential.entity';
 import { OltEvent } from './olt-event.entity';
 import { OltUser } from './olt-user.entity';
 import { Olt } from './olt.entity';
+import { commandsForVendor, parseOnusFromOutputs, parseOltMetadataFromOutputs, parsePonsFromOutputs } from './polling/olt-output.parser';
+import { DiscoveredOnu, DiscoveredPon, OltConnectionProfile } from './polling/olt-polling.types';
+import { runSshCommands } from './polling/ssh-olt-client';
 import { Pon } from './pon.entity';
 
 @Injectable()
@@ -23,6 +30,10 @@ export class OltsService {
     @InjectRepository(OltCredential) private readonly credentials: Repository<OltCredential>,
     @InjectRepository(OltUser) private readonly oltUsers: Repository<OltUser>,
     @InjectRepository(OltEvent) private readonly oltEvents: Repository<OltEvent>,
+    @InjectRepository(Organization) private readonly organizations: Repository<Organization>,
+    @InjectRepository(Onu) private readonly onus: Repository<Onu>,
+    @InjectRepository(OnuHistory) private readonly onuHistory: Repository<OnuHistory>,
+    @InjectRepository(RxHistory) private readonly rxHistory: Repository<RxHistory>,
   ) {}
 
   list(organizationId: string) {
@@ -58,6 +69,213 @@ export class OltsService {
   async details(organizationId: string) {
     const olts = await this.list(organizationId);
     return Promise.all(olts.map((olt) => this.detail(organizationId, olt.id)));
+  }
+
+  async bootstrapDetails() {
+    if (this.config.get<string>('app.nodeEnv') === 'production') {
+      throw new ForbiddenException('Bootstrap endpoint not available in production');
+    }
+
+    const orgSlug = this.config.getOrThrow<string>('app.initialOrgSlug');
+    let organization = await this.organizations.findOne({ where: { slug: orgSlug } });
+    if (!organization) {
+      organization = await this.organizations.save(
+        this.organizations.create({ name: this.config.get<string>('app.initialOrgName') ?? orgSlug, slug: orgSlug, isActive: true }),
+      );
+    }
+
+    const oltName = this.config.get<string>('app.initialOltName');
+    const managementIp = this.config.get<string>('app.initialOltManagementIp');
+    let olt = await this.olts.findOne({ where: { organizationId: organization.id, managementIp } });
+    if (!olt) {
+      olt = await this.olts.save(
+        this.olts.create({
+          organizationId: organization.id,
+          name: oltName ?? 'Initial OLT',
+          vendor: (this.config.get<string>('app.initialOltVendor') ?? 'other') as any,
+          model: this.config.get<string>('app.initialOltModel') ?? '',
+          managementIp: managementIp ?? '',
+          pollingProfile: {},
+        }),
+      );
+    }
+
+    const username = this.config.get<string>('app.initialOltUsername');
+    const password = this.config.get<string>('app.initialOltPassword');
+    if (username && password) {
+      const existing = await this.credentials.findOne({ where: { organizationId: organization.id, oltId: olt.id, username } });
+      if (!existing) {
+        await this.credentials.save(
+          this.credentials.create({
+            organizationId: organization.id,
+            oltId: olt.id,
+            label: this.config.get<string>('app.initialOltCredentialLabel') ?? 'Initial OLT Cred',
+            protocol: (this.config.get<string>('app.initialOltProtocol') ?? 'ssh') as any,
+            port: Number(this.config.get<string>('app.initialOltPort')) || 22,
+            username,
+            passwordSecret: this.encryptSecret(password),
+            enablePasswordSecret: this.config.get<string>('app.initialOltEnablePassword') ? this.encryptSecret(this.config.get<string>('app.initialOltEnablePassword')!) : undefined,
+            status: OltCredentialStatus.Unknown,
+          }),
+        );
+      }
+    }
+
+    const detail = await this.detail(organization.id, olt.id);
+    return [detail];
+  }
+
+  async bootstrapSync() {
+    if (this.config.get<string>('app.nodeEnv') === 'production') {
+      throw new ForbiddenException('Bootstrap endpoint not available in production');
+    }
+
+    const orgSlug = this.config.getOrThrow<string>('app.initialOrgSlug');
+    let organization = await this.organizations.findOne({ where: { slug: orgSlug } });
+    if (!organization) {
+      organization = await this.organizations.save(
+        this.organizations.create({ name: this.config.get<string>('app.initialOrgName') ?? orgSlug, slug: orgSlug, isActive: true }),
+      );
+    }
+
+    const oltName = this.config.get<string>('app.initialOltName');
+    const managementIp = this.config.get<string>('app.initialOltManagementIp');
+    let olt = await this.olts.findOne({ where: { organizationId: organization.id, managementIp } });
+    if (!olt) {
+      olt = await this.olts.save(
+        this.olts.create({
+          organizationId: organization.id,
+          name: oltName ?? 'Initial OLT',
+          vendor: (this.config.get<string>('app.initialOltVendor') ?? 'other') as any,
+          model: this.config.get<string>('app.initialOltModel') ?? '',
+          managementIp: managementIp ?? '',
+          pollingProfile: {},
+        }),
+      );
+    }
+
+    const username = this.config.get<string>('app.initialOltUsername');
+    const password = this.config.get<string>('app.initialOltPassword');
+    if (username && password) {
+      const credentialData = {
+        organizationId: organization.id,
+        oltId: olt.id,
+        label: this.config.get<string>('app.initialOltCredentialLabel') ?? 'Initial OLT Cred',
+        protocol: (this.config.get<string>('app.initialOltProtocol') ?? 'ssh') as any,
+        port: Number(this.config.get<string>('app.initialOltPort')) || 22,
+        username,
+        passwordSecret: this.encryptSecret(password),
+        enablePasswordSecret: this.config.get<string>('app.initialOltEnablePassword') ? this.encryptSecret(this.config.get<string>('app.initialOltEnablePassword')!) : undefined,
+        status: OltCredentialStatus.Unknown,
+      };
+      const existing = await this.credentials.findOne({ where: { organizationId: organization.id, oltId: olt.id, username } });
+      if (existing) {
+        await this.credentials.update(existing.id, credentialData);
+      } else {
+        await this.credentials.save(this.credentials.create(credentialData));
+      }
+    }
+
+    await this.sync(organization.id, olt.id);
+    const detail = await this.detail(organization.id, olt.id);
+    return [detail];
+  }
+
+  async sync(organizationId: string, oltId: string) {
+    const credential = await this.activeCredential(organizationId, oltId);
+    if (!credential.olt) throw new NotFoundException('OLT not found');
+    if (credential.protocol !== OltAccessProtocol.Ssh) {
+      throw new BadRequestException('Live polling currently supports SSH credentials. Add an SSH credential for this OLT.');
+    }
+
+    const startedAt = new Date();
+    await this.recordEvent({
+      organizationId,
+      oltId,
+      type: OltEventType.PollStarted,
+      title: `OLT poll started`,
+      message: `Polling ${credential.olt.name} at ${credential.olt.managementIp}`,
+      happenedAt: startedAt.toISOString(),
+      context: { protocol: credential.protocol, username: credential.username },
+    });
+
+    try {
+      const profile = this.connectionProfile(credential);
+      const commands = commandsForVendor(credential.olt.vendor, credential.olt.pollingProfile);
+      const commandOutputs = await runSshCommands(profile, commands);
+      const oltMetadata = parseOltMetadataFromOutputs(commandOutputs);
+      const discovered = parseOnusFromOutputs(commandOutputs);
+      const parsedPons = parsePonsFromOutputs(commandOutputs);
+
+      await this.olts.update(oltId, {
+        metadata: { ...(credential.olt.metadata ?? {}), ...oltMetadata } as any,
+      });
+
+      const synced = await this.syncDiscoveredOnus(organizationId, oltId, discovered, startedAt);
+      const createdPons = await this.syncDiscoveredPons(organizationId, oltId, parsedPons);
+
+      await this.credentials.update(credential.id, {
+        status: OltCredentialStatus.Active,
+        lastAuthAt: new Date(),
+        lastAuthFailedAt: null as any,
+        lastError: null as any,
+      });
+      await this.recordEvent({
+        organizationId,
+        oltId,
+        type: OltEventType.CredentialAuthOk,
+        title: `OLT credential authenticated`,
+        message: `Credential ${credential.label} authenticated successfully.`,
+        happenedAt: new Date().toISOString(),
+        context: { username: credential.username },
+      });
+      await this.recordEvent({
+        organizationId,
+        oltId,
+        type: OltEventType.PollCompleted,
+        title: `OLT poll completed`,
+        message: `Discovered ${discovered.length} ONU records and synced ${synced.upserted} ONUs. Discovered ${createdPons} PONs.`,
+        happenedAt: new Date().toISOString(),
+        context: {
+          commands,
+          discovered: discovered.length,
+          parsedPons: parsedPons.length,
+          createdPons,
+          createdOnus: synced.createdOnus,
+          updatedOnus: synced.updatedOnus,
+          upserted: synced.upserted,
+        },
+      });
+
+      return {
+        oltId,
+        sampledAt: startedAt,
+        commands,
+        discovered: discovered.length,
+        parsedPons: parsedPons.length,
+        createdPons,
+        createdOnus: synced.createdOnus,
+        updatedOnus: synced.updatedOnus,
+        upserted: synced.upserted,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown OLT polling error';
+      await this.credentials.update(credential.id, {
+        status: OltCredentialStatus.AuthFailed,
+        lastAuthFailedAt: new Date(),
+        lastError: message,
+      });
+      await this.recordEvent({
+        organizationId,
+        oltId,
+        type: OltEventType.CredentialAuthFailed,
+        title: `OLT poll failed`,
+        message,
+        happenedAt: new Date().toISOString(),
+        context: { username: credential.username },
+      });
+      throw new BadRequestException(message);
+    }
   }
 
   async addCredential(organizationId: string, oltId: string, dto: CreateOltCredentialDto) {
@@ -161,6 +379,140 @@ export class OltsService {
       createdAt: credential.createdAt,
       updatedAt: credential.updatedAt,
     };
+  }
+
+  private async activeCredential(organizationId: string, oltId: string) {
+    const credential = await this.credentials
+      .createQueryBuilder('credential')
+      .addSelect('credential.passwordSecret')
+      .addSelect('credential.enablePasswordSecret')
+      .leftJoinAndSelect('credential.olt', 'olt')
+      .where('credential.organizationId = :organizationId', { organizationId })
+      .andWhere('credential.oltId = :oltId', { oltId })
+      .andWhere('credential.status != :disabled', { disabled: OltCredentialStatus.Disabled })
+      .orderBy(
+        `CASE credential.status WHEN '${OltCredentialStatus.Active}' THEN 0 WHEN '${OltCredentialStatus.Unknown}' THEN 1 ELSE 2 END`,
+        'ASC',
+      )
+      .addOrderBy('credential.updatedAt', 'DESC')
+      .getOne();
+
+    if (!credential) throw new NotFoundException('No active OLT credential found');
+    return credential;
+  }
+
+  private connectionProfile(credential: OltCredential): OltConnectionProfile {
+    return {
+      oltId: credential.oltId,
+      organizationId: credential.organizationId,
+      vendor: credential.olt.vendor,
+      model: credential.olt.model,
+      host: credential.olt.managementIp,
+      protocol: credential.protocol,
+      port: credential.port,
+      username: credential.username,
+      password: this.decryptSecret(credential.passwordSecret),
+      enablePassword: credential.enablePasswordSecret ? this.decryptSecret(credential.enablePasswordSecret) : undefined,
+      pollingProfile: credential.olt.pollingProfile,
+    };
+  }
+
+  private async syncDiscoveredOnus(organizationId: string, oltId: string, discovered: DiscoveredOnu[], sampledAt: Date) {
+    let createdPons = 0;
+    let createdOnus = 0;
+    let updatedOnus = 0;
+    const ponsByLocation = new Map<string, Pon>();
+
+    for (const item of discovered) {
+      const ponKey = `${item.slot}/${item.port}`;
+      let pon = ponsByLocation.get(ponKey);
+      if (!pon) {
+        const result = await this.findOrCreatePon(organizationId, oltId, item.slot, item.port);
+        pon = result.pon;
+        if (result.created) createdPons += 1;
+        ponsByLocation.set(ponKey, pon);
+      }
+
+      const existing = await this.onus.findOne({ where: { organizationId, serialNumber: item.serialNumber } });
+      const onu = this.onus.create({
+        ...(existing ?? {}),
+        organizationId,
+        ponId: pon.id,
+        serialNumber: item.serialNumber,
+        onuIndex: item.onuIndex ?? existing?.onuIndex,
+        status: item.status,
+        lastRxPower: item.rxPower === undefined ? existing?.lastRxPower : item.rxPower.toFixed(2),
+        lastSeenAt: sampledAt,
+        metadata: { ...(existing?.metadata ?? {}), discoveredFromOltId: oltId, lastPollRaw: item.raw },
+      });
+      const saved = await this.onus.save(onu);
+      if (existing) updatedOnus += 1;
+      else createdOnus += 1;
+
+      await this.onuHistory.insert({
+        organizationId,
+        onuId: saved.id,
+        status: item.status,
+        rxPower: item.rxPower === undefined ? undefined : item.rxPower.toFixed(2),
+        raw: item.raw as never,
+        sampledAt,
+      });
+      if (item.rxPower !== undefined) {
+        await this.rxHistory.insert({
+          organizationId,
+          onuId: saved.id,
+          rxPower: item.rxPower.toFixed(2),
+          sampledAt,
+        });
+      }
+    }
+
+    return { createdPons, createdOnus, updatedOnus, upserted: createdOnus + updatedOnus };
+  }
+
+  private async syncDiscoveredPons(organizationId: string, oltId: string, discovered: DiscoveredPon[]) {
+    let createdPons = 0;
+
+    for (const item of discovered) {
+      const existing = await this.ponRepository.findOne({ where: { organizationId, oltId, slot: item.slot, port: item.port } });
+      if (!existing) {
+        await this.ponRepository.save(
+          this.ponRepository.create({
+            organizationId,
+            oltId,
+            slot: item.slot,
+            port: item.port,
+            label: item.label ?? `Discovered PON ${item.slot}/${item.port}`,
+            metadata: item.metadata ?? {},
+          }),
+        );
+        createdPons += 1;
+      } else if (item.label || item.metadata) {
+        await this.ponRepository.update(existing.id, {
+          label: item.label ?? existing.label,
+          metadata: { ...(existing.metadata ?? {}), ...(item.metadata ?? {}) } as any,
+        });
+      }
+    }
+
+    return createdPons;
+  }
+
+  private async findOrCreatePon(organizationId: string, oltId: string, slot: number, port: number) {
+    const existing = await this.ponRepository.findOne({ where: { organizationId, oltId, slot, port } });
+    if (existing) return { pon: existing, created: false };
+
+    const pon = await this.ponRepository.save(
+      this.ponRepository.create({
+        organizationId,
+        oltId,
+        slot,
+        port,
+        label: slot === 0 && port === 0 ? 'Discovered PON' : `PON ${slot}/${port}`,
+        metadata: {},
+      }),
+    );
+    return { pon, created: true };
   }
 
   private encryptionKey() {

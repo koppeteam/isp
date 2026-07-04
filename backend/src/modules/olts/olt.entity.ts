@@ -39,4 +39,7 @@ export class Olt extends BaseEntity {
 
   @Column({ type: 'jsonb', default: {} })
   pollingProfile!: Record<string, unknown>;
+
+  @Column({ type: 'jsonb', default: {} })
+  metadata!: Record<string, unknown>;
 }

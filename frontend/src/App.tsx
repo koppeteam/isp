@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { BellRing, Cable, CheckCircle2, CircleOff, Gauge, PlugZap, PowerOff, RefreshCw, Search, Wifi } from 'lucide-react';
 import { io } from 'socket.io-client';
 import { api } from './lib/api';
-import { demoAlarms } from './lib/demoData';
 import { Alarm, Customer, Olt, OltDetail, Onu, OnuStatus, RadiusSession, RxPoint, Topology } from './types/domain';
 import { CustomerMap } from './components/CustomerMap';
 import { CrmConnectionPanel } from './components/CrmConnectionPanel';
@@ -39,6 +38,7 @@ export default function App() {
   const [filter, setFilter] = useState<'all' | OnuStatus>('all');
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [syncingOltId, setSyncingOltId] = useState<string>();
 
   async function load() {
     setIsRefreshing(true);
@@ -59,6 +59,13 @@ export default function App() {
     setSelected((current) => current ?? onuRows[0]);
     setSelectedOlt((current) => current ?? oltRows[0]);
     setIsRefreshing(false);
+  }
+
+  async function syncOlt(olt: Olt) {
+    setSyncingOltId(olt.id);
+    await api.syncOlt(olt.id);
+    await load();
+    setSyncingOltId(undefined);
   }
 
   useEffect(() => {
@@ -99,7 +106,7 @@ export default function App() {
     }, {});
   }, [onus]);
 
-  const selectedAlarm = alarms.find((alarm) => alarm.onu?.id === selected?.id) ?? demoAlarms[0];
+  const selectedAlarm = alarms.find((alarm) => alarm.onu?.id === selected?.id);
   const highLoss = onus.filter((onu) => Number(onu.lastRxPower ?? 0) < -28).length;
 
   return (
@@ -155,7 +162,7 @@ export default function App() {
 
         <motion.section className="dashboard-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <OnuTable onus={filteredOnus} selectedId={selected?.id ?? ''} onSelect={setSelected} />
-          <OltAccessPanel olts={olts} selectedId={selectedOlt?.id} details={oltDetails} onSelect={setSelectedOlt} />
+          <OltAccessPanel olts={olts} selectedId={selectedOlt?.id} details={oltDetails} onSelect={setSelectedOlt} onSync={(olt) => void syncOlt(olt)} syncingId={syncingOltId} />
           <CustomerMap customers={customers} onus={onus} selectedId={selected?.id ?? ''} />
           <RxChart data={rxHistory} />
           <TroubleshootingPanel selected={selected} alarm={selectedAlarm} radius={radius} />

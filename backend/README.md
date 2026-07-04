@@ -52,6 +52,21 @@ Login payload:
 }
 ```
 
+## Built-In OLT Sync
+
+For an OLT reachable from the backend host, save an SSH credential and trigger a live poll:
+
+```http
+POST /api/v1/olts/{oltId}/sync
+Authorization: Bearer <owner/admin/noc token>
+```
+
+The sync logs in to the OLT, runs vendor/profile commands, discovers ONU rows, creates missing PON/ONU records, updates ONU status and RX power, and writes history/event records.
+
+For your VSOL at `172.132.1.207`, create the OLT with vendor `vsol`, add your SSH username/password, then call the sync endpoint. If your model uses different CLI commands, set `pollingProfile.commands` on the OLT to an array of commands that print ONU status/serial/RX details.
+
+The frontend no longer shows demo records unless `VITE_USE_DEMO_DATA=true` is set.
+
 ## Agent Ingestion
 
 The local monitoring agent should poll OLTs privately and push samples to:

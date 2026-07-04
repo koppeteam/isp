@@ -123,6 +123,17 @@ export interface Olt {
   managementIp: string;
   siteName?: string;
   isActive: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface Pon {
+  id: string;
+  oltId: string;
+  slot: number;
+  port: number;
+  label?: string;
+  olt?: Olt;
+  metadata?: Record<string, unknown>;
 }
 
 export interface OltCredential {

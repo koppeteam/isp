@@ -23,4 +23,7 @@ export class Pon extends BaseEntity {
 
   @Column({ nullable: true })
   label?: string;
+
+  @Column({ type: 'jsonb', default: {} })
+  metadata!: Record<string, unknown>;
 }

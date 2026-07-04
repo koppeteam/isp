@@ -30,6 +30,18 @@ export class OltsController {
     return this.olts.details(user.organizationId);
   }
 
+  @Get('bootstrap/details')
+  // Dev-only unguarded endpoint to let UI fetch initial OLT details without login
+  bootstrapDetails() {
+    return this.olts.bootstrapDetails();
+  }
+
+  @Get('bootstrap/sync')
+  // Dev-only unguarded endpoint to perform a live sync using env OLT credentials
+  bootstrapSync() {
+    return this.olts.bootstrapSync();
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
   @Roles(UserRole.Owner, UserRole.Admin, UserRole.Noc)
@@ -55,6 +67,13 @@ export class OltsController {
   @Roles(UserRole.Owner, UserRole.Admin, UserRole.Noc)
   addCredential(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string, @Body() dto: CreateOltCredentialDto) {
     return this.olts.addCredential(user.organizationId, oltId, dto);
+  }
+
+  @Post(':oltId/sync')
+  @UseGuards(JwtAuthGuard)
+  @Roles(UserRole.Owner, UserRole.Admin, UserRole.Noc)
+  sync(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string) {
+    return this.olts.sync(user.organizationId, oltId);
   }
 
   @Post('agent/users')

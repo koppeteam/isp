@@ -1,4 +1,4 @@
-import { KeyRound, Router, ShieldCheck, UserRoundCheck } from 'lucide-react';
+import { KeyRound, RefreshCw, Router, ShieldCheck, UserRoundCheck } from 'lucide-react';
 import { Olt, OltCredentialStatus, OltDetail, OltUserStatus } from '../types/domain';
 
 const credentialLabels: Record<OltCredentialStatus, string> = {
@@ -24,9 +24,11 @@ interface Props {
   selectedId?: string;
   details: OltDetail[];
   onSelect: (olt: Olt) => void;
+  onSync?: (olt: Olt) => void;
+  syncingId?: string;
 }
 
-export function OltAccessPanel({ olts, selectedId, details, onSelect }: Props) {
+export function OltAccessPanel({ olts, selectedId, details, onSelect, onSync, syncingId }: Props) {
   const detailsByOlt = new Map(details.map((detail) => [detail.olt.id, detail]));
   const selectedDetail = (selectedId ? detailsByOlt.get(selectedId) : undefined) ?? details[0];
 
@@ -72,6 +74,17 @@ export function OltAccessPanel({ olts, selectedId, details, onSelect }: Props) {
                 <span><Router size={16} /> {selectedDetail.olt.model}</span>
                 <span><KeyRound size={16} /> {selectedDetail.credentials.length} credential sets</span>
                 <span><UserRoundCheck size={16} /> {selectedDetail.users.length} OLT users</span>
+                {typeof selectedDetail.olt.metadata?.software_version === 'string' && (
+                  <span>SW {selectedDetail.olt.metadata.software_version}</span>
+                )}
+                {typeof selectedDetail.olt.metadata?.uptime === 'string' && (
+                  <span>Uptime {selectedDetail.olt.metadata.uptime}</span>
+                )}
+                {onSync && (
+                  <button className="icon-button" onClick={() => onSync(selectedDetail.olt)} title="Sync OLT now">
+                    <RefreshCw size={16} className={syncingId === selectedDetail.olt.id ? 'spin' : ''} />
+                  </button>
+                )}
               </div>
 
               <div className="mini-columns">

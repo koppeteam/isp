@@ -1,13 +1,16 @@
 services:
   api:
     build: .
-    env_file: .env
+    env_file:
+      - .env
     ports:
       - "4000:4000"
     depends_on:
       - postgres
       - redis
       - rabbitmq
+    networks:
+      - isp-network
 
   postgres:
     image: timescale/timescaledb:latest-pg16
@@ -19,11 +22,15 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - isp-network
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    networks:
+      - isp-network
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -33,6 +40,15 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    networks:
+      - isp-network
 
 volumes:
   postgres_data:
+
+networks:
+  isp-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.50.0.0/16
