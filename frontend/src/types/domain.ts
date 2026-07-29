@@ -108,6 +108,65 @@ export interface Pon {
   port: number;
   label?: string;
   olt?: Olt;
+  metadata?: PonMetadata;
+}
+
+export interface StructuredSyncResponse {
+  olt?: {
+    information?: Record<string, unknown>;
+    configuration?: {
+      vlans?: Array<Record<string, unknown>>;
+      ports?: Array<Record<string, unknown>>;
+      macTable?: Array<Record<string, unknown>>;
+    };
+  };
+  onu?: {
+    configuration?: {
+      authList?: Array<Record<string, unknown>>;
+      status?: Array<Record<string, unknown>>;
+    };
+    details?: {
+      deviceInfo?: Array<Record<string, unknown>>;
+      softwareInfo?: Array<Record<string, unknown>>;
+      authInfo?: Array<Record<string, unknown>>;
+      statusInfo?: Array<Record<string, unknown>>;
+      securityInfo?: Array<Record<string, unknown>>;
+      resourceInfo?: Array<Record<string, unknown>>;
+      uniInfo?: Array<Record<string, unknown>>;
+    };
+    optical?: {
+      summary?: Array<Record<string, unknown>>;
+    };
+    version?: Array<Record<string, unknown>>;
+    statistics?: Array<Record<string, unknown>>;
+    services?: {
+      tcont?: Array<Record<string, unknown>>;
+      gem?: Array<Record<string, unknown>>;
+      service?: Array<Record<string, unknown>>;
+      servicePorts?: Array<Record<string, unknown>>;
+      portVlan?: Array<Record<string, unknown>>;
+    };
+    rapidDeployment?: Array<Record<string, unknown>>;
+  };
+}
+
+export interface OltMetadata {
+  software_version?: string;
+  uptime?: string;
+  mac_address?: string;
+  vendor?: string;
+  cpu_usage_percent?: number;
+  memory_usage_percent?: number;
+  lastPollRaw?: Record<string, string[]>;
+  structuredResponse?: StructuredSyncResponse;
+  commandConfig?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface PonMetadata {
+  protocol?: string;
+  adminState?: string;
+  [key: string]: unknown;
 }
 
 export type OltVendor = 'huawei' | 'zte' | 'nokia' | 'vsol' | 'bdcom' | 'syrotech' | 'other';
@@ -123,17 +182,7 @@ export interface Olt {
   managementIp: string;
   siteName?: string;
   isActive: boolean;
-  metadata?: Record<string, unknown>;
-}
-
-export interface Pon {
-  id: string;
-  oltId: string;
-  slot: number;
-  port: number;
-  label?: string;
-  olt?: Olt;
-  metadata?: Record<string, unknown>;
+  metadata?: OltMetadata;
 }
 
 export interface OltCredential {

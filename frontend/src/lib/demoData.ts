@@ -58,10 +58,23 @@ export const demoOlts: Olt[] = [
 
 export const demoOltDetails: Record<string, OltDetail> = {
   'olt-1': {
-    olt: demoOlts[0],
+    olt: {
+      ...demoOlts[0],
+      metadata: {
+        software_version: 'V7R10',
+        uptime: '13 days, 04:12:58',
+        mac_address: 'AA:BB:CC:DD:EE:01',
+        vendor: 'huawei',
+        cpu_usage_percent: 18,
+        memory_usage_percent: 42,
+        lastPollRaw: {
+          'show gpon onu status': ['ONU 0/1/1:12 online', 'ONU 0/1/2:08 wire down'],
+        },
+      },
+    },
     pons: [
-      { id: 'pon-1', oltId: 'olt-1', slot: 1, port: 1, label: 'North PON 1' },
-      { id: 'pon-2', oltId: 'olt-1', slot: 1, port: 2, label: 'North PON 2' },
+      { id: 'pon-1', oltId: 'olt-1', slot: 1, port: 1, label: 'North PON 1', metadata: { protocol: 'gpon', adminState: 'up' } },
+      { id: 'pon-2', oltId: 'olt-1', slot: 1, port: 2, label: 'North PON 2', metadata: { protocol: 'gpon', adminState: 'down' } },
     ],
     credentials: [
       { id: 'cred-1', label: 'NOC SSH', protocol: 'ssh', port: 22, username: 'noc_reader', status: 'active', lastAuthAt: new Date(Date.now() - 180000).toISOString() },
@@ -77,15 +90,41 @@ export const demoOltDetails: Record<string, OltDetail> = {
     ],
   },
   'olt-2': {
-    olt: demoOlts[1],
-    pons: [{ id: 'pon-3', oltId: 'olt-2', slot: 1, port: 1, label: 'Market PON 1' }],
+    olt: {
+      ...demoOlts[1],
+      metadata: {
+        software_version: 'C320-11.2',
+        uptime: '7 days, 18:33:22',
+        mac_address: 'AA:BB:CC:DD:EE:02',
+        vendor: 'zte',
+        cpu_usage_percent: 22,
+        memory_usage_percent: 61,
+        lastPollRaw: {
+          'show running-config | include gpon': ['gpon 1/1 description Market PON 1'],
+        },
+      },
+    },
+    pons: [{ id: 'pon-3', oltId: 'olt-2', slot: 1, port: 1, label: 'Market PON 1', metadata: { protocol: 'gpon', adminState: 'up' } }],
     credentials: [{ id: 'cred-3', label: 'ZTE API SSH', protocol: 'ssh', port: 22, username: 'zte_noc', status: 'active', lastAuthAt: new Date(Date.now() - 300000).toISOString() }],
     users: [{ id: 'ou-3', username: 'zte_noc', privilege: '15', status: 'active', lastSeenAt: new Date(Date.now() - 300000).toISOString() }],
     events: [{ id: 'oe-3', type: 'poll_completed', title: 'Poll completed', message: 'ONU status and RX power synced', happenedAt: new Date(Date.now() - 300000).toISOString() }],
   },
   'olt-3': {
-    olt: demoOlts[2],
-    pons: [{ id: 'pon-4', oltId: 'olt-3', slot: 2, port: 4, label: 'Ring Road PON 4' }],
+    olt: {
+      ...demoOlts[2],
+      metadata: {
+        software_version: 'V1.0.17',
+        uptime: '25 days, 2:41:10',
+        mac_address: '00:11:22:33:44:55',
+        cpu_usage_percent: 24,
+        memory_usage_percent: 54,
+        lastPollRaw: {
+          'show running-config | include gpon': ['GPON configuration line 1'],
+          'show gpon onu status': ['GPON ONU status line 1'],
+        },
+      },
+    },
+    pons: [{ id: 'pon-4', oltId: 'olt-3', slot: 2, port: 4, label: 'Ring Road PON 4', metadata: { protocol: 'gpon', adminState: 'up' } }],
     credentials: [{ id: 'cred-4', label: 'VSOL SNMP', protocol: 'snmp', port: 161, username: 'snmp_ro', status: 'unknown' }],
     users: [],
     events: [{ id: 'oe-4', type: 'poll_started', title: 'Waiting for first poll', happenedAt: new Date(Date.now() - 1200000).toISOString() }],

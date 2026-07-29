@@ -71,14 +71,26 @@ export function OltAccessPanel({ olts, selectedId, details, onSelect, onSync, sy
           {selectedDetail && (
             <div className="olt-detail">
               <div className="olt-summary">
-                <span><Router size={16} /> {selectedDetail.olt.model}</span>
+                <span><Router size={16} /> {selectedDetail.olt.vendor.toUpperCase()} {selectedDetail.olt.model}</span>
                 <span><KeyRound size={16} /> {selectedDetail.credentials.length} credential sets</span>
                 <span><UserRoundCheck size={16} /> {selectedDetail.users.length} OLT users</span>
+                {typeof selectedDetail.olt.metadata?.vendor === 'string' && (
+                  <span>{selectedDetail.olt.metadata.vendor.toString()}</span>
+                )}
                 {typeof selectedDetail.olt.metadata?.software_version === 'string' && (
                   <span>SW {selectedDetail.olt.metadata.software_version}</span>
                 )}
                 {typeof selectedDetail.olt.metadata?.uptime === 'string' && (
                   <span>Uptime {selectedDetail.olt.metadata.uptime}</span>
+                )}
+                {typeof selectedDetail.olt.metadata?.mac_address === 'string' && (
+                  <span>MAC {selectedDetail.olt.metadata.mac_address}</span>
+                )}
+                {typeof selectedDetail.olt.metadata?.cpu_usage_percent === 'number' && (
+                  <span>CPU {selectedDetail.olt.metadata.cpu_usage_percent}%</span>
+                )}
+                {typeof selectedDetail.olt.metadata?.memory_usage_percent === 'number' && (
+                  <span>RAM {selectedDetail.olt.metadata.memory_usage_percent}%</span>
                 )}
                 {onSync && (
                   <button className="icon-button" onClick={() => onSync(selectedDetail.olt)} title="Sync OLT now">
@@ -99,20 +111,41 @@ export function OltAccessPanel({ olts, selectedId, details, onSelect, onSync, sy
                   ))}
                 </div>
                 <div>
-                  <h3>PONs and Users</h3>
+                  <h3>PONs</h3>
                   {selectedDetail.pons.map((pon) => (
                     <article key={pon.id} className="mini-row">
                       <strong>{pon.label ?? `PON ${pon.slot}/${pon.port}`}</strong>
-                      <span>Slot {pon.slot} - Port {pon.port}</span>
+                      <span>Slot {pon.slot} · Port {pon.port}</span>
+                      {pon.metadata?.protocol && <small>Protocol: {pon.metadata.protocol}</small>}
+                      {pon.metadata?.adminState && <small>State: {pon.metadata.adminState}</small>}
                     </article>
                   ))}
+                </div>
+              </div>
+
+              <div className="mini-columns">
+                <div>
+                  <h3>Users</h3>
                   {selectedDetail.users.map((user) => (
                     <article key={user.id} className={`mini-row ${user.status}`}>
                       <strong>{user.username}</strong>
-                      <span>{user.privilege ?? 'No privilege'} - {user.sourceAddress ?? 'No source IP'}</span>
+                      <span>{user.privilege ?? 'No privilege'} · {user.sourceAddress ?? 'No source IP'}</span>
                       <small>{userLabels[user.status]} - {time(user.lastSeenAt)}</small>
                     </article>
                   ))}
+                </div>
+                <div>
+                  <h3>Poll health</h3>
+                  <article className="mini-row">
+                    <strong>{Object.keys(selectedDetail.olt.metadata?.lastPollRaw ?? {}).length}</strong>
+                    <span>Commands captured</span>
+                  </article>
+                  {selectedDetail.olt.metadata?.lastPollRaw && (
+                    <article className="mini-row">
+                      <strong>{Object.values(selectedDetail.olt.metadata.lastPollRaw).flat().length}</strong>
+                      <span>Raw lines stored</span>
+                    </article>
+                  )}
                 </div>
               </div>
 

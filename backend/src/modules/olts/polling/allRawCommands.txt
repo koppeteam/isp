@@ -1,0 +1,1060 @@
+ show (ip) verify source {interface (gigabitEthernet|gpon) <S>/<P>}*1
+  show [alarm|event]  configuration
+  show [snmp|ssh] port
+  show access-list index [<0-999>|<1000-1999>|<2000-2999>|<3000-3999>|<4000-4999>|<5000-5999>|<6000-6999>|<7000-7999>|all|active]
+  show access-list ipv6 index [<0-999>|<1000-1999>|<5000-5999>|all|active]
+  show access-list type (ipmc|qos|vt|bsn)
+  show alarm [Id|Code|Level] <0-65535>
+  show alarm [summary]
+  show alarm oamlog
+  show alarm oamlog configration
+  show alarm-event  information
+  show apsd
+  show arp limit-table
+  show arp packet-rate-limit
+  show arp table
+  show auto-backup running-config startup-config
+  show auto-copy running-config startup-config
+  show auto-upgrade [status|config|time]
+  show bandwidth usage
+  show bgp
+  show bgp (ipv4|ipv6|unicast|multicast|vpn|encap) summary
+  show bgp X:X::X:X
+  show bgp X:X::X:X (bestpath|multipath)
+  show bgp X:X::X:X/M
+  show bgp X:X::X:X/M (bestpath|multipath)
+  show bgp X:X::X:X/M longer-prefixes
+  show bgp aggregate-address
+  show bgp community
+  show bgp community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp community-list (<1-500>|<WORD>)
+  show bgp community-list (<1-500>|<WORD>) exact-match
+  show bgp confederation peers
+  show bgp filter-list <WORD>
+  show bgp graceful-restart parameters
+  show bgp ipv4 (encap|multicast|unicast|vpn) A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampened-paths
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening dampened-paths
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D/M
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics cidr-only
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics regexp <.LINE>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics route-map <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D/M
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics cidr-only
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics regexp <.LINE>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics route-map <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp ipv4 (encap|multicast|unicast|vpn) prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) regexp <.LINE>
+  show bgp ipv4 (encap|vpn) rd <ASN:nn_or_IP-address:nn> A.B.C.D
+  show bgp ipv4 (encap|vpn) rd <ASN:nn_or_IP-address:nn> A.B.C.D/M
+  show bgp ipv4 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp ipv4 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp ipv4 (unicast|multicast)
+  show bgp ipv4 (unicast|multicast) A.B.C.D
+  show bgp ipv4 (unicast|multicast) A.B.C.D (bestpath|multipath)
+  show bgp ipv4 (unicast|multicast) A.B.C.D/M
+  show bgp ipv4 (unicast|multicast) A.B.C.D/M (bestpath|multipath)
+  show bgp ipv4 (unicast|multicast) cidr-only
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>)
+  show bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>) exact-match
+
+ show bgp community-list (<1-500>|<WORD>) exact-match
+  show bgp confederation peers
+  show bgp filter-list <WORD>
+  show bgp graceful-restart parameters
+  show bgp ipv4 (encap|multicast|unicast|vpn) A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampened-paths
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening dampened-paths
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D/M
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics cidr-only
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics regexp <.LINE>
+  show bgp ipv4 (encap|multicast|unicast|vpn) dampening flap-statistics route-map <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D/M
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D/M longer-prefixes
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics cidr-only
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics filter-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics regexp <.LINE>
+  show bgp ipv4 (encap|multicast|unicast|vpn) flap-statistics route-map <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp ipv4 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp ipv4 (encap|multicast|unicast|vpn) prefix-list <WORD>
+  show bgp ipv4 (encap|multicast|unicast|vpn) regexp <.LINE>
+  show bgp ipv4 (encap|vpn) rd <ASN:nn_or_IP-address:nn> A.B.C.D
+  show bgp ipv4 (encap|vpn) rd <ASN:nn_or_IP-address:nn> A.B.C.D/M
+  show bgp ipv4 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp ipv4 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp ipv4 (unicast|multicast)
+  show bgp ipv4 (unicast|multicast) A.B.C.D
+  show bgp ipv4 (unicast|multicast) A.B.C.D (bestpath|multipath)
+  show bgp ipv4 (unicast|multicast) A.B.C.D/M
+  show bgp ipv4 (unicast|multicast) A.B.C.D/M (bestpath|multipath)
+  show bgp ipv4 (unicast|multicast) cidr-only
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>)
+  show bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>) exact-match
+  show bgp ipv4 (unicast|multicast) large-community (AA:BB:CC)
+  show bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 (unicast|multicast) large-community-list (<1-500>|<WORD>)
+  show bgp ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X)
+  show bgp ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) A.B.C.D
+  show bgp ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) A.B.C.D/M
+  show bgp ipv4 (unicast|multicast) rsclient summary
+  show bgp ipv4 (unicast|multicast) summary
+  show bgp ipv4 A.B.C.D/M
+  show bgp ipv4 A.B.C.D/M longer-prefixes
+  show bgp ipv4 cidr-only
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv4 community-list (<1-500>|<WORD>)
+  show bgp ipv4 community-list (<1-500>|<WORD>) exact-match
+  show bgp ipv4 encap A.B.C.D
+  show bgp ipv4 encap A.B.C.D/M
+  show bgp ipv4 encap summary
+  show bgp ipv4 filter-list <WORD>
+  show bgp ipv4 large-community (AA:BB:CC)
+  show bgp ipv4 large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv4 large-community-list (<1-500>|<WORD>)
+  show bgp ipv4 prefix-list <WORD>
+  show bgp ipv4 route-map <WORD>
+  show bgp ipv4 rsclient (A.B.C.D|X:X::X:X)
+  show bgp ipv4 vpn A.B.C.D
+  show bgp ipv4 vpn A.B.C.D/M
+  show bgp ipv4 vpn rd <ASN:nn_or_IP-address:nn> A.B.C.D
+  show bgp ipv4 vpn summary
+  show bgp ipv6
+  show bgp ipv6 (encap|multicast|unicast|vpn) X:X::X:X/M longer-prefixes
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 (encap|multicast|unicast|vpn) community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 (encap|multicast|unicast|vpn) community-list (<1-500>|<WORD>)
+  show bgp ipv6 (encap|multicast|unicast|vpn) community-list (<1-500>|<WORD>) exact-match
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampened-paths
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening dampened-paths
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics X:X::X:X/M
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics X:X::X:X/M longer-prefixes
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics filter-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics prefix-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics regexp <.LINE>
+  show bgp ipv6 (encap|multicast|unicast|vpn) dampening flap-statistics route-map <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) filter-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics A.B.C.D
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics X:X::X:X/M
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics X:X::X:X/M longer-prefixes
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics filter-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics prefix-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics regexp <.LINE>
+  show bgp ipv6 (encap|multicast|unicast|vpn) flap-statistics route-map <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 (encap|multicast|unicast|vpn) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 (encap|multicast|unicast|vpn) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 (encap|multicast|unicast|vpn) large-community AA:BB:CC
+  show bgp ipv6 (encap|multicast|unicast|vpn) large-community-list (<1-500>|<WORD>)
+  show bgp ipv6 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp ipv6 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp ipv6 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp ipv6 (encap|multicast|unicast|vpn) neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp ipv6 (encap|multicast|unicast|vpn) prefix-list <WORD>
+  show bgp ipv6 (encap|multicast|unicast|vpn) regexp <.LINE>
+  show bgp ipv6 (encap|vpn) rd <ASN:nn_or_IP-address:nn> X:X::X:X
+  show bgp ipv6 (encap|vpn) rd <ASN:nn_or_IP-address:nn> X:X::X:X/M
+  show bgp ipv6 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp ipv6 (multicast|unicast) neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp ipv6 (unicast|multicast)
+  show bgp ipv6 (unicast|multicast) X:X::X:X
+  show bgp ipv6 (unicast|multicast) X:X::X:X (bestpath|multipath)
+  show bgp ipv6 (unicast|multicast) X:X::X:X/M
+  show bgp ipv6 (unicast|multicast) X:X::X:X/M (bestpath|multipath)
+  show bgp ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X)
+  show bgp ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp ipv6 (unicast|multicast) rsclient summary
+  show bgp ipv6 (unicast|multicast) summary
+  show bgp ipv6 X:X::X:X
+  show bgp ipv6 X:X::X:X (bestpath|multipath)
+  show bgp ipv6 X:X::X:X/M
+  show bgp ipv6 X:X::X:X/M (bestpath|multipath)
+  show bgp ipv6 X:X::X:X/M longer-prefixes
+  show bgp ipv6 community
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show bgp ipv6 community-list (<1-500>|<WORD>)
+  show bgp ipv6 community-list (<1-500>|<WORD>) exact-match
+  show bgp ipv6 encap X:X::X:X
+  show bgp ipv6 encap X:X::X:X/M
+  show bgp ipv6 encap summary
+  show bgp ipv6 filter-list <WORD>
+  show bgp ipv6 large-community
+  show bgp ipv6 large-community (AA:BB:CC)
+  show bgp ipv6 large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp ipv6 large-community-list (<1-500>|<WORD>)
+  show bgp ipv6 neighbors
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X)
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp ipv6 neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp ipv6 prefix-list <WORD>
+  show bgp ipv6 regexp <.LINE>
+  show bgp ipv6 route-map <WORD>
+  show bgp ipv6 rsclient (A.B.C.D|X:X::X:X)
+  show bgp ipv6 rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp ipv6 rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp ipv6 rsclient summary
+  show bgp ipv6 summary
+  show bgp ipv6 vpn X:X::X:X
+  show bgp ipv6 vpn X:X::X:X/M
+  show bgp ipv6 vpn rd <ASN:nn_or_IP-address:nn> X:X::X:X
+  show bgp ipv6 vpn summary
+  show bgp large-community
+  show bgp large-community (AA:BB:CC)
+  show bgp large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp large-community-list (<1-500>|<WORD>)
+  show bgp memory
+  show bgp neighbors
+  show bgp neighbors (A.B.C.D|X:X::X:X)
+  show bgp neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp paths
+  show bgp prefix-list <WORD>
+  show bgp redistribute
+  show bgp redistribute ipv4
+  show bgp redistribute ipv6
+  show bgp regexp <.LINE>
+  show bgp route-map <WORD>
+  show bgp rsclient (A.B.C.D|X:X::X:X)
+  show bgp rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp rsclient summary
+ show bgp rsclient summary
+  show bgp summary
+  show bgp view <WORD>
+  show bgp view <WORD> (ipv4|ipv6) (encap|mulicast|unicast|vpn)
+  show bgp view <WORD> (ipv4|ipv6) (encap|multicast|unicast|vpn) A.B.C.D
+  show bgp view <WORD> (ipv4|ipv6) (encap|multicast|unicast|vpn) A.B.C.D/M
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) community
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) large-community
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) large-community (AA:BB:CC)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show bgp view <WORD> (ipv4|ipv6) (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) (advertised-routes|received-routes)
+  show bgp view <WORD> X:X::X:X
+  show bgp view <WORD> X:X::X:X/M
+  show bgp view <WORD> ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) A.B.C.D
+  show bgp view <WORD> ipv4 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) A.B.C.D/M
+  show bgp view <WORD> ipv4 (unicast|multicast) rsclient summary
+  show bgp view <WORD> ipv4 (unicast|multicast) summary
+  show bgp view <WORD> ipv4 rsclient (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> ipv4 summary
+  show bgp view <WORD> ipv6
+  show bgp view <WORD> ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp view <WORD> ipv6 (unicast|multicast) rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp view <WORD> ipv6 (unicast|multicast) rsclient summary
+  show bgp view <WORD> ipv6 (unicast|multicast) summary
+  show bgp view <WORD> ipv6 X:X::X:X
+  show bgp view <WORD> ipv6 X:X::X:X/M
+  show bgp view <WORD> ipv6 neighbors
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp view <WORD> ipv6 neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp view <WORD> ipv6 rsclient (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> ipv6 rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp view <WORD> ipv6 rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp view <WORD> ipv6 rsclient summary
+  show bgp view <WORD> ipv6 summary
+  show bgp view <WORD> neighbors
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) received-routes
+  show bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) routes
+  show bgp view <WORD> rsclient (A.B.C.D|X:X::X:X)
+  show bgp view <WORD> rsclient (A.B.C.D|X:X::X:X) X:X::X:X
+  show bgp view <WORD> rsclient (A.B.C.D|X:X::X:X) X:X::X:X/M
+  show bgp view <WORD> rsclient summary
+  show bgp view <WORD> summary
+  show bgp views
+  show channel-group <1-4> port
+  show channel-group information
+  show channel-group interface all
+  show channel-group ports
+  show channel-group summary
+  show channel-group trunk
+  show chip trunk
+  show cpu line-rate
+  show cpu pps-rate
+  show crypto key mypubkey (rsa|ecdsa|ed25519|all)
+  show dhcp-relay configure
+  show dhcp-server
+  show dhcp-server lease
+  show dhcp-snooping binding (all|static|dynamic)
+  show dhcp-snooping configuration interface all
+  show dhcp-snooping configuration interface gigabitEthernet <S>/<P>
+  show dhcp-snooping configuration interface gpon <S>/<P>
+  show dhcp-snooping configuration {[vlan_filter]}*1
+  show errdisable recovery
+  show fan
+  show gigabitethernet optical transceiver [all|<1-4>]
+  show history
+  show idprom interface gigabitethernet <S>/<P> {[vendor|manufacture]}*1
+  show idprom interface gpon <S>/<P> {[vendor|manufacture]}*1
+  show interface
+  show interface aux
+  show interface brief
+  show interface gigabitEthernet <S>/<P>
+  show interface gpon <S>/<P>
+  show interface ifconfig
+  show interface loopback
+  show interface nd vlan <1-4094>
+  show interface nd vlan <1-4094> vrf <0-65535>
+  show interface nd vlan <1-4094> vrf all
+  show interface nd vrf <0-65535>
+  show interface nd vrf all
+  show interface range gigabitEthernet  <slot>/<port> 
+  show interface range gpon  <slot>/<port> 
+  show interface vlan {<1-4094>}
+  show ip access-list
+  show ip access-list
+  show ip access-list (<1-99>|<100-199>|<1300-1999>|<2000-2699>|<WORD>)
+  show ip access-list (<1-99>|<100-199>|<1300-1999>|<2000-2699>|<WORD>)
+  show ip arp inspection
+  show ip as-path-access-list
+  show ip as-path-access-list <WORD>
+  show ip bgp
+  show ip bgp A.B.C.D
+  show ip bgp A.B.C.D (bestpath|multipath)
+  show ip bgp A.B.C.D/M
+  show ip bgp A.B.C.D/M (bestpath|multipath)
+  show ip bgp A.B.C.D/M longer-prefixes
+  show ip bgp attribute-info
+  show ip bgp cidr-only
+  show ip bgp community
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp community-info
+  show ip bgp community-list (<1-500>|<WORD>)
+  show ip bgp community-list (<1-500>|<WORD>) exact-match
+  show ip bgp dampened-paths
+  show ip bgp dampening dampened-paths
+  show ip bgp dampening flap-statistics
+  show ip bgp dampening flap-statistics A.B.C.D
+  show ip bgp dampening flap-statistics A.B.C.D/M longer-prefixes
+  show ip bgp dampening flap-statistics cidr-only
+  show ip bgp dampening flap-statistics filter-list <WORD>
+  show ip bgp dampening flap-statistics prefix-list <WORD>
+  show ip bgp dampening flap-statistics route-map <WORD>
+  show ip bgp dampening parameters
+  show ip bgp filter-list <WORD>
+  show ip bgp flap-statistics
+  show ip bgp flap-statistics A.B.C.D
+  show ip bgp flap-statistics A.B.C.D/M
+  show ip bgp flap-statistics A.B.C.D/M longer-prefixes
+  show ip bgp flap-statistics cidr-only
+  show ip bgp flap-statistics filter-list <WORD>
+  show ip bgp flap-statistics prefix-list <WORD>
+  show ip bgp flap-statistics regexp <.LINE>
+  show ip bgp flap-statistics route-map <WORD>
+  show ip bgp ipv4 (unicast|multicast)
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D/M
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D/M (bestpath|multipath)
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D/M longer-prefixes
+  show ip bgp ipv4 (unicast|multicast) cidr-only
+  show ip bgp ipv4 (unicast|multicast) community
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>)
+  show ip bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>) exact-match
+  show ip bgp ipv4 (unicast|multicast) dampening dampened-paths
+  show ip bgp ipv4 (unicast|multicast) dampening flap-statistics
+  show ip bgp ipv4 (unicast|multicast) dampening parameters
+  show ip bgp ipv4 (unicast|multicast) filter-list <WORD>
+  show ip bgp ipv4 (unicast|multicast) large-community
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB
+
+ show ip bgp ipv4 (unicast|multicast) A.B.C.D/M
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D/M (bestpath|multipath)
+  show ip bgp ipv4 (unicast|multicast) A.B.C.D/M longer-prefixes
+  show ip bgp ipv4 (unicast|multicast) cidr-only
+  show ip bgp ipv4 (unicast|multicast) community
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ip bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>)
+  show ip bgp ipv4 (unicast|multicast) community-list (<1-500>|<WORD>) exact-match
+  show ip bgp ipv4 (unicast|multicast) dampening dampened-paths
+  show ip bgp ipv4 (unicast|multicast) dampening flap-statistics
+  show ip bgp ipv4 (unicast|multicast) dampening parameters
+  show ip bgp ipv4 (unicast|multicast) filter-list <WORD>
+  show ip bgp ipv4 (unicast|multicast) large-community
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ip bgp ipv4 (unicast|multicast) large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)      
+  show ip bgp ipv4 (unicast|multicast) large-community-list (<1-500>|<WORD>)
+  show ip bgp ipv4 (unicast|multicast) neighbors
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X)
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) prefix-counts
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) received-routes
+  show ip bgp ipv4 (unicast|multicast) neighbors (A.B.C.D|X:X::X:X) routes
+  show ip bgp ipv4 (unicast|multicast) paths
+  show ip bgp ipv4 (unicast|multicast) prefix-list <WORD>
+  show ip bgp ipv4 (unicast|multicast) regexp <.LINE>
+  show ip bgp ipv4 (unicast|multicast) route-map <WORD>
+  show ip bgp ipv4 (unicast|multicast) rsclient summary
+  show ip bgp ipv4 (unicast|multicast) summary
+  show ip bgp large-community
+  show ip bgp large-community (AA:BB:CC)
+  show ip bgp large-community (AA:BB:CC) (AA:BB:CC)
+  show ip bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ip bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ip bgp large-community-info
+  show ip bgp large-community-list (<1-500>|<WORD>)
+  show ip bgp neighbors
+  show ip bgp neighbors (A.B.C.D|X:X::X:X)
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) dampened-routes
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) flap-statistics
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) prefix-counts
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) received prefix-filter
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) received-routes
+  show ip bgp neighbors (A.B.C.D|X:X::X:X) routes
+  show ip bgp network
+  show ip bgp network encap
+  show ip bgp network encapv4
+  show ip bgp network encapv6
+  show ip bgp network ipv4
+  show ip bgp network ipv4 (unicast|multicast)
+  show ip bgp network ipv6
+  show ip bgp network ipv6 (unicast|multicast)
+  show ip bgp network vpnv4
+  show ip bgp network vpnv4 unicast
+  show ip bgp network vpnv6
+  show ip bgp network vpnv6 unicast
+  show ip bgp nexthop
+  show ip bgp nexthop detail
+  show ip bgp paths
+  show ip bgp peer-group
+  show ip bgp peer-group <WORD>
+  show ip bgp prefix-list <WORD>
+  show ip bgp regexp <.LINE>
+  show ip bgp route-map <WORD>
+  show ip bgp rsclient (A.B.C.D|X:X::X:X)
+  show ip bgp rsclient (A.B.C.D|X:X::X:X) A.B.C.D
+  show ip bgp rsclient (A.B.C.D|X:X::X:X) A.B.C.D/M
+  show ip bgp rsclient summary
+  show ip bgp summary
+  show ip bgp view <WORD>
+  show ip bgp view <WORD> A.B.C.D
+  show ip bgp view <WORD> A.B.C.D/M
+  show ip bgp view <WORD> ipv4 (unicast|multicast) rsclient summary
+  show ip bgp view <WORD> ipv4 (unicast|multicast) summary
+  show ip bgp view <WORD> neighbors
+  show ip bgp view <WORD> neighbors (A.B.C.D|X:X::X:X)
+  show ip bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show ip bgp view <WORD> neighbors (A.B.C.D|X:X::X:X) received-routes
+  show ip bgp view <WORD> rsclient (A.B.C.D|X:X::X:X)
+  show ip bgp view <WORD> rsclient (A.B.C.D|X:X::X:X) A.B.C.D
+  show ip bgp view <WORD> rsclient (A.B.C.D|X:X::X:X) A.B.C.D/M
+  show ip bgp view <WORD> rsclient summary
+  show ip bgp view <WORD> summary
+  show ip bgp vpnv4 all A.B.C.D
+  show ip bgp vpnv4 all A.B.C.D/M
+  show ip bgp vpnv4 all neighbors
+  show ip bgp vpnv4 all neighbors (A.B.C.D|X:X::X:X) prefix-counts
+  show ip bgp vpnv4 all neighbors A.B.C.D
+  show ip bgp vpnv4 all summary
+  show ip bgp vpnv4 rd <ASN:nn_or_IP-address:nn> A.B.C.D
+  show ip bgp vpnv4 rd <ASN:nn_or_IP-address:nn> A.B.C.D/M
+  show ip bgp vpnv4 rd <ASN:nn_or_IP-address:nn> neighbors
+  show ip bgp vpnv4 rd <ASN:nn_or_IP-address:nn> neighbors A.B.C.D
+  show ip bgp vpnv4 rd <ASN:nn_or_IP-address:nn> summary
+  show ip community-list
+  show ip community-list (<1-500>|<WORD>)
+  show ip dns
+  show ip extcommunity-list
+  show ip extcommunity-list (<1-500>|<WORD>)
+  show ip igmp snooping allow-group
+  show ip igmp snooping client_mac {pon <1-8>}*1
+  show ip igmp snooping configuration
+  show ip igmp snooping group-allow
+  show ip igmp snooping group-request
+  show ip igmp snooping group-vlan
+  show ip igmp snooping mrouter vlan [<1-4094>|all]
+  show ip igmp snooping port information
+  show ip igmp snooping statistics
+  show ip igmp snooping user-vlan
+  show ip igmp snooping vlan [<1-4094>|all]
+  show ip igmp snooping vlan replication
+  show ip large-community-list
+  show ip large-community-list (<1-500>|<WORD>)
+  show ip ospf
+  show ip ospf border-routers
+  show ip ospf database
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as) (self-originate|)
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as) A.B.C.D
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as) A.B.C.D (self-originate|)
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as) A.B.C.D adv-router A.B.C.D
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as) adv-router A.B.C.D
+  show ip ospf database (asbr-summary|external|network|router|summary|nssa-external|opaque-link|opaque-area|opaque-as|max-age|self-originate)
+  show ip ospf interface <INTERFACE> [detail]
+  show ip ospf interface {<INTERFACE>}*1
+  show ip ospf mpls-te interface {<INTERFACE>}*1
+  show ip ospf mpls-te router
+  show ip ospf neighbor
+  show ip ospf neighbor (<IFNAME>|A.B.C.D) detail
+  show ip ospf neighbor <IFNAME>
+  show ip ospf neighbor all
+  show ip ospf neighbor detail
+  show ip ospf neighbor detail all
+  show ip ospf route
+  show ip ospf router-info
+  show ip ospf router-info pce
+  show ip prefix-list
+  show ip prefix-list
+  show ip prefix-list <WORD>
+  show ip prefix-list <WORD>
+  show ip prefix-list <WORD> A.B.C.D/M
+  show ip prefix-list <WORD> A.B.C.D/M
+  show ip prefix-list <WORD> A.B.C.D/M first-match
+  show ip prefix-list <WORD> A.B.C.D/M first-match
+  show ip prefix-list <WORD> A.B.C.D/M longer
+  show ip prefix-list <WORD> A.B.C.D/M longer
+  show ip prefix-list <WORD> seq <1-4294967295>
+  show ip prefix-list <WORD> seq <1-4294967295>
+  show ip prefix-list detail
+  show ip prefix-list detail
+  show ip prefix-list detail <WORD>
+  show ip prefix-list detail <WORD>
+  show ip prefix-list summary
+  show ip prefix-list summary
+  show ip prefix-list summary <WORD>
+  show ip prefix-list summary <WORD>
+  show ip protocol
+  show ip rip
+  show ip rip status
+  show ip route
+  show ip route (kernel|connected|static|rip|ospf|bgp)
+  show ip route (kernel|connected|static|rip|ospf|bgp) vrf <0-65535>
+  show ip route (kernel|connected|static|rip|ospf|bgp) vrf all
+  show ip route A.B.C.D
+  show ip route A.B.C.D vrf <0-65535>
+  show ip route A.B.C.D vrf all
+  show ip route A.B.C.D/M
+  show ip route A.B.C.D/M longer-prefixes
+  show ip route A.B.C.D/M longer-prefixes vrf <0-65535>
+  show ip route A.B.C.D/M longer-prefixes vrf all
+  show ip route A.B.C.D/M vrf <0-65535>
+  show ip route A.B.C.D/M vrf all
+  show ip route summary
+  show ip route summary prefix
+  show ip route summary prefix vrf <0-65535>
+  show ip route summary prefix vrf all
+  show ip route summary vrf <0-65535>
+  show ip route summary vrf all
+  show ip route supernets-only
+  show ip route supernets-only vrf <0-65535>
+  show ip route supernets-only vrf all
+  show ip route tag <1-4294967295>
+  show ip route tag <1-4294967295>vrf <0-65535>
+  show ip route vrf <0-65535>
+  show ip route vrf all
+  show ip rpf
+  show ip rpf A.B.C.D
+  show ip rpf A.B.C.D vrf <0-65535>
+  show ip rpf A.B.C.D vrf all
+  show ip rpf vrf <0-65535>
+  show ip rpf vrf all
+  show ip source binding
+  show ip ssh
+  show ipg
+  show ipv6 access-list
+  show ipv6 access-list
+  show ipv6 access-list <WORD>
+  show ipv6 access-list <WORD>
+  show ipv6 bgp
+  show ipv6 bgp X:X::X:X
+  show ipv6 bgp X:X::X:X/M
+  show ipv6 bgp X:X::X:X/M longer-prefixes
+  show ipv6 bgp community
+  show ipv6 bgp community (AA:NN|local-AS|no-advertise|no-export)
+ show ipv6 bgp community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ipv6 bgp community-list <WORD>
+  show ipv6 bgp community-list <WORD> exact-match
+  show ipv6 bgp filter-list <WORD>
+  show ipv6 bgp large-community
+  show ipv6 bgp large-community (AA:BB:CC)
+  show ipv6 bgp large-community (AA:BB:CC) (AA:BB:CC)
+  show ipv6 bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ipv6 bgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ipv6 bgp large-community-list <WORD>
+  show ipv6 bgp neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show ipv6 bgp neighbors (A.B.C.D|X:X::X:X) received-routes
+  show ipv6 bgp neighbors (A.B.C.D|X:X::X:X) routes
+  show ipv6 bgp prefix-list <WORD>
+  show ipv6 bgp regexp <.LINE>
+  show ipv6 dhcp binding
+  show ipv6 dhcp duid
+  show ipv6 dhcp interface
+  show ipv6 dhcp interface vlan <1-4094>
+  show ipv6 dhcp pool
+  show ipv6 dhcp pool <pool_name>
+  show ipv6 dhcp relay option
+  show ipv6 dns
+  show ipv6 l3 defip route {[sw]}*1
+  show ipv6 l3 hostroute X:X::X:X
+  show ipv6 l3 hostroute {[sw]}*1
+  show ipv6 mbgp
+  show ipv6 mbgp X:X::X:X
+  show ipv6 mbgp X:X::X:X/M
+  show ipv6 mbgp X:X::X:X/M longer-prefixes
+  show ipv6 mbgp community
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export)
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export)
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ipv6 mbgp community (AA:NN|local-AS|no-advertise|no-export) exact-match
+  show ipv6 mbgp community-list <WORD>
+  show ipv6 mbgp community-list <WORD> exact-match
+  show ipv6 mbgp filter-list <WORD>
+  show ipv6 mbgp laarge-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ipv6 mbgp large-community
+  show ipv6 mbgp large-community (AA:BB:CC)
+  show ipv6 mbgp large-community (AA:BB:CC) (AA:BB:CC)
+  show ipv6 mbgp large-community (AA:BB:CC) (AA:BB:CC) (AA:BB:CC)
+  show ipv6 mbgp large-community-list <WORD>
+  show ipv6 mbgp neighbors (A.B.C.D|X:X::X:X) advertised-routes
+  show ipv6 mbgp neighbors (A.B.C.D|X:X::X:X) received-routes
+  show ipv6 mbgp neighbors (A.B.C.D|X:X::X:X) routes
+  show ipv6 mbgp prefix-list <WORD>
+  show ipv6 mbgp regexp <.LINE>
+  show ipv6 mld snooping
+  show ipv6 mld snooping address
+  show ipv6 mld snooping address interface gigabitethernet <S>/<P>
+  show ipv6 mld snooping address interface gpon <S>/<P>
+  show ipv6 mld snooping interface
+  show ipv6 mld snooping mroute
+  show ipv6 mld snooping statistics
+  show ipv6 mld snooping statistics interface gigabitethernet <S>/<P>
+  show ipv6 mld snooping statistics interface gpon <S>/<P>
+  show ipv6 mld snooping user-vlan
+  show ipv6 mroute
+  show ipv6 mroute vrf <0-65535>
+  show ipv6 mroute vrf all
+  show ipv6 nd ra dns server
+  show ipv6 neighbors
+  show ipv6 ospf6
+  show ipv6 ospf6 area A.B.C.D spf tree
+  show ipv6 ospf6 border-routers
+  show ipv6 ospf6 border-routers (A.B.C.D|detail)
+  show ipv6 ospf6 database
+  show ipv6 ospf6 database (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) * A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) * A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D A.B.C.D (dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D self-originated
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) A.B.C.D self-originated (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) adv-router A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) adv-router A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) adv-router A.B.C.D linkstate-id A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) adv-router A.B.C.D linkstate-id A.B.C.D (dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) linkstate-id A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) linkstate-id A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) self-originated
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) self-originated (detail|dump|internal)
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) self-originated linkstate-id A.B.C.D
+  show ipv6 ospf6 database (router|network|inter-prefix|inter-router|as-external|group-membership|type-7|link|intra-prefix) self-originated linkstate-id A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database * * A.B.C.D
+  show ipv6 ospf6 database * * A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database * A.B.C.D
+  show ipv6 ospf6 database * A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database * A.B.C.D A.B.C.D
+  show ipv6 ospf6 database * A.B.C.D A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database adv-router A.B.C.D
+  show ipv6 ospf6 database adv-router A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database adv-router A.B.C.D linkstate-id A.B.C.D
+  show ipv6 ospf6 database adv-router A.B.C.D linkstate-id A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database linkstate-id A.B.C.D
+  show ipv6 ospf6 database linkstate-id A.B.C.D (detail|dump|internal)
+  show ipv6 ospf6 database self-originated
+  show ipv6 ospf6 database self-originated (detail|dump|internal)
+  show ipv6 ospf6 interface
+  show ipv6 ospf6 interface <IFNAME>
+  show ipv6 ospf6 interface <IFNAME> prefix
+  show ipv6 ospf6 interface <IFNAME> prefix (X:X::X:X|X:X::X:X/M|detail)
+  show ipv6 ospf6 interface <IFNAME> prefix X:X::X:X/M (match|detail)
+  show ipv6 ospf6 interface prefix
+  show ipv6 ospf6 interface prefix (X:X::X:X|X:X::X:X/M|detail)
+  show ipv6 ospf6 interface prefix X:X::X:X/M (match|detail)
+  show ipv6 ospf6 linkstate
+  show ipv6 ospf6 linkstate detail
+  show ipv6 ospf6 linkstate network A.B.C.D A.B.C.D
+  show ipv6 ospf6 linkstate router A.B.C.D
+  show ipv6 ospf6 neighbor
+  show ipv6 ospf6 neighbor (detail|drchoice)
+  show ipv6 ospf6 redistribute
+  show ipv6 ospf6 route
+  show ipv6 ospf6 route (X:X::X:X|X:X::X:X/M|detail|summary)
+  show ipv6 ospf6 route (intra-area|inter-area|external-1|external-2)
+  show ipv6 ospf6 route (intra-area|inter-area|external-1|external-2) detail
+  show ipv6 ospf6 route X:X::X:X/M longer
+  show ipv6 ospf6 route X:X::X:X/M longer detail
+  show ipv6 ospf6 route X:X::X:X/M match
+  show ipv6 ospf6 route X:X::X:X/M match detail
+  show ipv6 ospf6 simulate spf-tree A.B.C.D area A.B.C.D
+  show ipv6 ospf6 spf tree
+  show ipv6 prefix-list
+  show ipv6 prefix-list
+  show ipv6 prefix-list <WORD>
+  show ipv6 prefix-list <WORD>
+  show ipv6 prefix-list <WORD> X:X::X:X/M
+  show ipv6 prefix-list <WORD> X:X::X:X/M
+  show ipv6 prefix-list <WORD> X:X::X:X/M first-match
+  show ipv6 prefix-list <WORD> X:X::X:X/M first-match
+  show ipv6 prefix-list <WORD> X:X::X:X/M longer
+  show ipv6 prefix-list <WORD> X:X::X:X/M longer
+  show ipv6 prefix-list <WORD> seq <1-4294967295>
+  show ipv6 prefix-list <WORD> seq <1-4294967295>
+  show ipv6 prefix-list detail
+  show ipv6 prefix-list detail
+  show ipv6 prefix-list detail <WORD>
+  show ipv6 prefix-list detail <WORD>
+  show ipv6 prefix-list summary
+  show ipv6 prefix-list summary
+  show ipv6 prefix-list summary <WORD>
+  show ipv6 prefix-list summary <WORD>
+  show ipv6 ripng
+  show ipv6 ripng status
+  show ipv6 route
+show ipv6 route
+  show ipv6 route (kernel|connected|static|ripng|ospf6|bgp)
+  show ipv6 route (kernel|connected|static|ripng|ospf6|bgp) vrf <0-65535>
+  show ipv6 route (kernel|connected|static|ripng|ospf6|bgp) vrf all
+  show ipv6 route X:X::X:X
+  show ipv6 route X:X::X:X vrf <0-65535>
+  show ipv6 route X:X::X:X vrf all
+  show ipv6 route X:X::X:X/M
+  show ipv6 route X:X::X:X/M longer-prefixes
+  show ipv6 route X:X::X:X/M longer-prefixes vrf <0-65535>
+  show ipv6 route X:X::X:X/M longer-prefixes vrf all
+  show ipv6 route X:X::X:X/M vrf <0-65535>
+  show ipv6 route X:X::X:X/M vrf all
+  show ipv6 route summary
+  show ipv6 route summary prefix
+  show ipv6 route summary prefix vrf <0-65535>
+  show ipv6 route summary prefix vrf all
+  show ipv6 route summary vrf <0-65535>
+  show ipv6 route summary vrf all
+  show ipv6 route tag <1-4294967295>
+  show ipv6 route tag <1-4294967295>vrf <0-65535>
+  show ipv6 route vrf <0-65535>
+  show ipv6 route vrf all
+  show isolate [gigabit|gpon] 
+  show l3 defip route {[sw]}*1
+  show l3 ecmp reg
+  show l3 egress
+  show l3 hostroute A.B.C.D
+  show l3 hostroute {[sw]}*1
+  show l3 interface
+  show lldp chassis
+  show lldp configuration
+  show lldp interface gigabitEthernet <S>/<P>
+  show lldp interfaces
+  show lldp neighbors
+  show lldp neighbors interface gigabitEthernet <S>/<P>
+  show lldp statistics
+  show lldp statistics interface gigabitEthernet <S>/<P>
+  show login-access-list
+  show loopback detect {[port]}*1
+  show mac address-table
+  show mac address-table
+  show mac address-table address <HHHH:HHHH:HHHH>
+  show mac address-table aging-time
+  show mac address-table interface gigabitEthernet <S>/<P>
+  show mac address-table interface gpon <S>/<P>
+  show mac address-table interface range gigabitEthernet  <slot>/<port> 
+  show mac address-table interface range gpon  <slot>/<port> 
+  show mac address-table mac-flapping suppression
+  show mac address-table mac-flapping {[port]}*1
+  show mac address-table oui <HHHHHH>
+  show mac address-table pon {<1-8>}*1 {<1-128>}*1
+  show mac address-table static
+  show mac address-table vlan <1-4094>
+  show monitor session [<1-4>|all]
+  show ntp
+  show omci_msg_ack_timeout
+  show onu [state|info] {<1-8>}*1 {<1-128>}*1
+  show onu allowlist
+  show onu application <1-128>
+  show onu auto-delete
+  show onu auto-find {[detail-info]}*1
+  show onu auto-learn bind {[onu-profile|line-profile|srv-profile|alarm-profile|pri-profile|format-profile|matching-type]}*1
+  show onu auto-learn default-onu-profile
+  show onu locking allowlist
+  show onu preset-profile {<1-128>}*1
+  show onu statistics monitor status
+  show onu upgrade task id <1-128> detail
+  show onu version  <1-8> {<onu_list>}*1
+  show onu-schedule-reboot
+  show operationlog all
+  show operationlog maxnum
+
+  show operationlog server
+  show operationlog server ipv6
+  show operationlog status
+
+  show p2p
+  show perf-stats [15min|24hour] {[rate]}*1
+  show perf-stats [configuration]
+  show pon mac aging-time
+  show pon optical transceiver [all|<1-8>]
+  show pon transceiver-info [<1-8>|all]
+  show port link-flapping {[port]}*1
+  show port monitor-traffic config
+  show port protect-group index [<1-8>|all]
+  show pppoe intermediate-agent information
+  show pppoe intermediate-agent information encapsulation
+  show pppoe intermediate-agent information interface all
+  show pppoe intermediate-agent information interface epon <S>/<P>
+  show pppoe intermediate-agent information interface gigabitEthernet <S>/<P>
+  show pppoe intermediate-agent information policy
+  show pre-config-onu {pon <1-8>}*1
+  show profile [onu|dba|traffic|line|srv|alarm|pri |format|igmp]
+  show profile [onu|dba|traffic|line|srv|alarm|pri |format|igmp] (id) <1-32767>
+  show profile [onu|dba|traffic|line|srv|alarm|pri |format|igmp] (name) <string>
+  show profile [onu|dba|traffic|line|srv|alarm|pri |format|igmp] (running-config)
+  show profile [srv] [userall|default]
+  show protocol rate-limit
+  show psg info {<groupname>}*1
+  show queue-scheduler
+  show queue-scheduler dscp mapping
+  show queue-scheduler priority mapping
+  show radius
+  show reg page <HH> addr <HH> len <0-8> 
+  show reserved vlan
+  show reserved vlan all
+  show rogue-onu-detect config
+  show rogue-onu-detect info {pon <1-8>}*1
+  show route-map {<WORD>}*1
+  show running-config
+  show running-config bgp
+  show running-config interface gigabitEthernet <S>/<P>
+  show running-config interface gpon <S>/<P>
+  show running-config interface range gigabitEthernet  <slot>/<port> 
+  show running-config ip ospf
+  show running-config ip rip
+  show running-config ipv6 dhcp relay
+  show running-config ipv6 dhcp server
+  show running-config ipv6 nd
+  show running-config ipv6 neigh
+  show running-config ipv6 ospf6
+  show running-config ipv6 ripng
+  show running-config loopback detect
+  show running-config mac flapping
+  show running-config mstp
+  show running-config pppoe intermediate-agent
+  show running-config remote-protection
+  show running-config tacplus
+  show running-config vlan
+  show schedule reboot
+  show snmp register-oid
+  show snmp-server
+  show snmp-server (contact|location)
+  show snmp-server OID-history
+  show snmp-server TargetAddress
+  show snmp-server addressparam
+  show snmp-server community 
+  show snmp-server context
+  show snmp-server engineID
+  show snmp-server group {<word>}
+  show snmp-server notify filter
+  show snmp-server notify notify
+  show snmp-server notify profile 
+  show snmp-server proxy
+  show snmp-server user {<word>}*1
+  show snmp-server vector
+  show snmp-server view
+  show spanning-tree
+  show spanning-tree group
+  show spanning-tree inconsistentports
+  show spanning-tree interface all
+  show spanning-tree interface gigabitethernet <S>/<P>
+  show spanning-tree mst
+  show spanning-tree mst configuration
+  show spanning-tree mst instance <0-15>
+  show spanning-tree mst interface all
+  show spanning-tree mst interface gigabitethernet <S>/<P>
+  show spanning-tree summary {totals}*1
+  show ssh
+  show startup-config
+  show sys arp
+  show sys cpu
+  show sys cpu-usage
+  show sys license
+  show sys mem
+  show sys power 
+  show sys ps
+  show sys running-time
+  show sys timezone
+  show syslog flash level
+  show syslog maxnum
+  show syslog reboot
+  show syslog server
+  show syslog server ipv6
+  show syslog {[level] [debug|info|notice|warning|major|critical|alert|emerg]}*1
+  show tacplus
+  show task {[all]}*1
+  show telnet login-settings
+  show telnet login-user
+  show telnet port
+  show terminal time-out
+  show thread cpu {<FILTER>}*1
+  show time
+  show top
+  show traffic [classifier|behavior|policy] [all|active]
+  show traffic [classifier|behavior|policy] name <WORD>
+  show upgrade [status|info|onu-version|onu-firmware] {<1-8> <onu_list>}*1
+  show user-log {<flash>}*1 
+  show version
+  show version ospf6
+  show vlan
+  show vlan <1-4094>
+  show vlan all
+  show vlan dot1q-tunnel
+  show vlan dot1q-tunnel information
+ --More-- 
+ show vlan dot1q-tunnel interface gigabitEthernet <S>/<P>
+  show vlan dot1q-tunnel vlan-mapping
+  show vlan dot1q-tunnel vlan-mapping interface gigabitethernet <S>/<P>
+  show vlan mode
+  show vlan tpid
+  show web language
+  show web login timeout
+  show web port
+  show web verification-code
+  show web-logo
+  show zebra client
+  show zebra client summary

@@ -1,5 +1,5 @@
 import { OltVendor, OnuOperationalStatus } from '../../../common/enums';
-import { DiscoveredOnu, DiscoveredPon } from './olt-polling.types';
+import { DiscoveredOnu, DiscoveredPon, StructuredSyncResponse } from './olt-polling.types';
 
 const DEFAULT_COMMANDS = [
   'show onu information',
@@ -19,51 +19,126 @@ export function commandsForVendor(vendor: OltVendor, pollingProfile?: Record<str
 
   if (vendor === OltVendor.Vsol) {
     return [
-      'show running-config | include gpon',
-      'show running-config | include onu',
-      'show interface gpon',
-      'show gpon onu information',
-      'show gpon onu info',
-      'show gpon onu status',
-      'show gpon onu optical-information',
-      'show gpon onu optical-info',
-      'show onu information',
-      'show onu info',
-      'show onu status',
-      'show onu optical-information',
-      'show onu optical-info',
+      'show mac address-table',
+      'show running-config',
+      'show interface vlan',
+      'show vlan all',
     ];
   }
 
   return DEFAULT_COMMANDS;
 }
 
+export function discoverVlanDetailCommands(output: string) {
+  const ids = Array.from(output.matchAll(/\b(?:vlan|VLAN)\s+(\d{1,4})\b/gi))
+    .map((match) => Number(match[1]))
+    .filter((value) => Number.isInteger(value) && value > 0);
+
+  return [...new Set(ids.map((id) => `show vlan ${id}`))];
+}
+
+export function parseVlanMetadataFromOutputs(outputs: Record<string, string>) {
+  return Object.entries(outputs)
+    .filter(([command]) => /^show vlan\s+\d+$/i.test(command))
+    .map(([command, output]) => {
+      const id = Number(command.match(/\d+/)?.[0]);
+      const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const metadata: Record<string, unknown> = { id };
+
+      for (const line of lines) {
+        const nameMatch = line.match(/^name\s*[:=]\s*(.+)$/i) ?? line.match(/^name\s+(.+)$/i);
+        if (nameMatch) {
+          metadata.name = nameMatch[1].trim();
+          continue;
+        }
+
+        const statusMatch = line.match(/^status\s*[:=]\s*(.+)$/i) ?? line.match(/^status\s+(.+)$/i);
+        if (statusMatch) {
+          metadata.status = statusMatch[1].trim().toLowerCase();
+          continue;
+        }
+
+        const portsMatch = line.match(/^ports\s*[:=]\s*(.+)$/i) ?? line.match(/^ports\s+(.+)$/i);
+        if (portsMatch) {
+          metadata.ports = portsMatch[1]
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean);
+        }
+      }
+
+      return metadata;
+    });
+}
+
+interface DiscoveredOnuCandidate {
+  serialNumber?: string;
+  onuIndex?: string;
+  status: OnuOperationalStatus;
+  rxPower?: number;
+  slot: number;
+  port: number;
+  metadata?: Record<string, unknown>;
+  raw: Record<string, unknown>;
+}
+
+function mergeDiscoveredOnu(existing: DiscoveredOnuCandidate | undefined, next: DiscoveredOnuCandidate) {
+  if (!existing) return next;
+  return {
+    serialNumber: existing.serialNumber ?? next.serialNumber,
+    onuIndex: existing.onuIndex ?? next.onuIndex,
+    status: next.status !== OnuOperationalStatus.Unknown ? next.status : existing.status,
+    rxPower: next.rxPower ?? existing.rxPower,
+    slot: existing.slot || next.slot,
+    port: existing.port || next.port,
+    metadata: {
+      ...(existing.metadata ?? {}),
+      ...(next.metadata ?? {}),
+    },
+    raw: {
+      ...(existing.raw ?? {}),
+      ...next.raw,
+      lines: [...asLines(existing.raw.lines), ...asLines(next.raw.lines)],
+    },
+  };
+}
+
 export function parseOnusFromOutputs(outputs: Record<string, string>) {
-  const bySerial = new Map<string, DiscoveredOnu>();
+  const byIndex = new Map<string, DiscoveredOnuCandidate>();
+  const bySerial = new Map<string, DiscoveredOnuCandidate>();
 
   for (const [command, output] of Object.entries(outputs)) {
     for (const line of output.split(/\r?\n/)) {
-      const onu = parseOnuLine(line, command);
-      if (!onu) continue;
+      const candidate = parseOnuLine(line, command);
+      if (!candidate) continue;
 
-      const existing = bySerial.get(onu.serialNumber);
-      bySerial.set(onu.serialNumber, {
-        ...(existing ?? {}),
-        ...onu,
-        metadata: {
-          ...(existing?.metadata ?? {}),
-          ...(onu.metadata ?? {}),
-        },
-        raw: {
-          ...(existing?.raw ?? {}),
-          ...onu.raw,
-          lines: [...asLines(existing?.raw.lines), line.trim()],
-        },
-      });
+      if (candidate.serialNumber) {
+        const existingBySerial = bySerial.get(candidate.serialNumber);
+        const merged = mergeDiscoveredOnu(existingBySerial, candidate);
+        bySerial.set(candidate.serialNumber, merged);
+        if (merged.onuIndex) {
+          byIndex.set(merged.onuIndex, merged);
+        }
+        continue;
+      }
+
+      if (candidate.onuIndex) {
+        const existingByIndex = byIndex.get(candidate.onuIndex);
+        byIndex.set(candidate.onuIndex, mergeDiscoveredOnu(existingByIndex, candidate));
+      }
     }
   }
 
-  return [...bySerial.values()];
+  for (const [, candidate] of byIndex.entries()) {
+    if (!candidate.serialNumber) continue;
+    const existingBySerial = bySerial.get(candidate.serialNumber);
+    bySerial.set(candidate.serialNumber, mergeDiscoveredOnu(existingBySerial, candidate));
+  }
+
+  return [...bySerial.values()].map((onu) => ({
+    ...onu,
+    serialNumber: onu.serialNumber!,
+  }));
 }
 
 export function parsePonsFromOutputs(outputs: Record<string, string>) {
@@ -118,20 +193,118 @@ export function parseOltMetadataFromOutputs(outputs: Record<string, string>) {
   return metadata;
 }
 
+export function buildStructuredSyncResponse(
+  outputs: Record<string, string>,
+  discoveredOnus: DiscoveredOnu[],
+  _discoveredPons: DiscoveredPon[],
+): StructuredSyncResponse {
+  const oltMetadata = parseOltMetadataFromOutputs(outputs);
+  const vlanMetadata = parseVlanMetadataFromOutputs(Object.fromEntries(Object.entries(outputs).filter(([command]) => /^show vlan\s+\d+$/i.test(command))));
+  const macTable = parseMacTableFromOutputs(outputs);
+  const ports = parsePortMetadataFromOutputs(outputs);
+
+  const rawCommandResponses = Object.entries(outputs).reduce<Record<string, Array<{ line: string }>>>((acc, [command, output]) => {
+    acc[command] = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => ({ line }));
+    return acc;
+  }, {});
+
+  const defaultResponsesForCommands = [
+    'show mac address-table',
+    'show running-config',
+    'show interface vlan',
+    'show vlan all',
+  ];
+  for (const command of defaultResponsesForCommands) {
+    if (!rawCommandResponses[command]) {
+      rawCommandResponses[command] = [];
+    }
+  }
+
+  return {
+    rawCommandResponses,
+    olt: {
+      information: flattenMetadata(oltMetadata),
+      configuration: {
+        vlans: vlanMetadata,
+        ports,
+        uplinkPorts: [],
+        macTable,
+        optical: [],
+        ponOptical: [],
+      },
+      logs: [],
+    },
+    onu: {
+      configuration: {
+        authList: discoveredOnus.map((onu) => ({
+          onuId: onu.onuIndex ?? onu.serialNumber,
+          status: normalizeStatus(onu.status),
+          description: extractString(onu.metadata?.description),
+          model: extractString(onu.metadata?.model),
+          profile: extractString(onu.metadata?.profile_name),
+          mode: extractString(onu.metadata?.mode),
+          information: extractString(onu.metadata?.information),
+        })),
+        status: discoveredOnus.map((onu) => ({
+          onuId: onu.onuIndex ?? onu.serialNumber,
+          adminState: extractString(onu.metadata?.admin_state),
+          operationalState: normalizeStatus(onu.status),
+          description: extractString(onu.metadata?.description),
+        })),
+      },
+      details: {
+        deviceInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, model: extractString(onu.metadata?.model), vendorId: extractString(onu.metadata?.vendor_id), productCode: extractString(onu.metadata?.product_code), productSerialNumber: extractString(onu.metadata?.product_serial_number), equipmentId: extractString(onu.metadata?.equipment_id), chipInformation: extractString(onu.metadata?.chip_information), regionCode: extractString(onu.metadata?.region_code), onuType: extractString(onu.metadata?.onu_type) })),
+        softwareInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, mainSoftwareVersion: extractString(onu.metadata?.main_software_version), standbySoftwareVersion: extractString(onu.metadata?.standby_software_version), version: extractString(onu.metadata?.version), omccVersion: extractString(onu.metadata?.omcc_version) })),
+        authInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, serialNumber: onu.serialNumber, snPassword: extractString(onu.metadata?.sn_password), loid: extractString(onu.metadata?.loid), loidPassword: extractString(onu.metadata?.loid_password) })),
+        statusInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, adminStatus: extractString(onu.metadata?.admin_status), operateStatus: extractString(onu.metadata?.operate_status), survivalTime: extractString(onu.metadata?.survival_time), startupTime: extractString(onu.metadata?.startup_time), systemUptime: extractString(onu.metadata?.system_uptime) })),
+        securityInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, securityMode: extractString(onu.metadata?.security_mode), securityCapability: extractString(onu.metadata?.security_capability) })),
+        resourceInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, totalGemPortNumber: extractString(onu.metadata?.total_gem_port_number), gemPortNumber: extractString(onu.metadata?.gem_port_number), tcontNumber: extractString(onu.metadata?.tcont_number), totalPriorityQueueNumber: extractString(onu.metadata?.total_priority_queue_number), upPriorityQueueNumber: extractString(onu.metadata?.up_priority_queue_number), downPriorityQueueNumber: extractString(onu.metadata?.down_priority_queue_number), trafficSchedulerNumber: extractString(onu.metadata?.traffic_scheduler_number), trafficManagementOption: extractString(onu.metadata?.traffic_management_option) })),
+        uniInfo: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, totalUniNumber: extractString(onu.metadata?.total_uni_number), ethernetUniNumber: extractString(onu.metadata?.ethernet_uni_number), geNumber: extractString(onu.metadata?.ge_number), feNumber: extractString(onu.metadata?.fe_number) })),
+      },
+      optical: {
+        parameters: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, interfacePon: extractString(onu.metadata?.interface_pon), gemBlockLength: extractString(onu.metadata?.gem_block_length), sfThreshold: extractString(onu.metadata?.sf_threshold), sdThreshold: extractString(onu.metadata?.sd_threshold), alarmStatus: extractString(onu.metadata?.alarm_status), alarmDisableInterval: extractString(onu.metadata?.alarm_disable_interval), totalTcontNumber: extractString(onu.metadata?.total_tcont_number), piggybackDbaReportMode: extractString(onu.metadata?.piggyback_dba_report_mode) })),
+        levels: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, rxOpticalLevelOnu: extractString(onu.metadata?.rx_optical_level_onu), rxOpticalLevelOlt: extractString(onu.metadata?.rx_optical_level_olt), txOpticalLevel: extractString(onu.metadata?.tx_optical_level), lowerRxOpticalThreshold: extractString(onu.metadata?.lower_rx_optical_threshold), upperRxOpticalThreshold: extractString(onu.metadata?.upper_rx_optical_threshold), lowerTxOpticalThreshold: extractString(onu.metadata?.lower_tx_optical_threshold), upperTxOpticalThreshold: extractString(onu.metadata?.upper_tx_optical_threshold) })),
+        physical: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, onuResponseTime: extractString(onu.metadata?.onu_response_time), powerFeedVoltage: extractString(onu.metadata?.power_feed_voltage), laserBiasCurrent: extractString(onu.metadata?.laser_bias_current), temperature: extractString(onu.metadata?.temperature), distance: extractString(onu.metadata?.distance) })),
+        summary: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, description: extractString(onu.metadata?.description), rxPower: extractString(onu.metadata?.optical_rx_power ?? onu.metadata?.rx_power_onu), txPower: extractString(onu.metadata?.optical_tx_power ?? onu.metadata?.tx_power_onu), rxPowerOlt: extractString(onu.metadata?.rx_power_olt) })),
+      },
+      version: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, description: extractString(onu.metadata?.description), mainSoftwareVersion: extractString(onu.metadata?.main_software_version), standbySoftwareVersion: extractString(onu.metadata?.standby_software_version), version: extractString(onu.metadata?.version) })),
+      statistics: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, inputBytes: extractString(onu.metadata?.input_bytes), inputPackets: extractString(onu.metadata?.input_packets), outputBytes: extractString(onu.metadata?.output_bytes), outputPackets: extractString(onu.metadata?.output_packets) })),
+      autoFind: [],
+      reboot: [],
+      rogueDetection: [],
+      services: {
+        tcont: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, information: extractString(onu.metadata?.information), description: extractString(onu.metadata?.description), tcontId: extractString(onu.metadata?.tcont), name: extractString(onu.metadata?.name), dbaProfile: extractString(onu.metadata?.dba_profile) })),
+        gem: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, information: extractString(onu.metadata?.information), description: extractString(onu.metadata?.description), gemPortId: extractString(onu.metadata?.gem_port), name: extractString(onu.metadata?.name), tcont: extractString(onu.metadata?.tcont), cos: extractString(onu.metadata?.cos), downstreamState: extractString(onu.metadata?.downstream_state), upQueueMapId: extractString(onu.metadata?.up_queue_map_id), downQueueMapId: extractString(onu.metadata?.down_queue_map_id) })),
+        service: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, information: extractString(onu.metadata?.information), description: extractString(onu.metadata?.description), serviceName: extractString(onu.metadata?.service_name), gemPort: extractString(onu.metadata?.gem_port), vlanMode: extractString(onu.metadata?.vlan_mode), vlanList: extractString(onu.metadata?.vlan_list), cosList: extractString(onu.metadata?.cos_list), port: extractString(onu.metadata?.port) })),
+        servicePorts: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, information: extractString(onu.metadata?.information), description: extractString(onu.metadata?.description), servicePort: extractString(onu.metadata?.service_port), gemPortId: extractString(onu.metadata?.gem_port_id), beginVlanId: extractString(onu.metadata?.begin_vlan_id), endVlanId: extractString(onu.metadata?.end_vlan_id), outerVlanId: extractString(onu.metadata?.outer_vlan_id), innerVlanId: extractString(onu.metadata?.inner_vlan_id), vlan: extractString(onu.metadata?.vlan), svlan: extractString(onu.metadata?.svlan), mode: extractString(onu.metadata?.mode), enableStatus: extractString(onu.metadata?.enable_status) })),
+        portVlan: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, information: extractString(onu.metadata?.information), description: extractString(onu.metadata?.description), portName: extractString(onu.metadata?.port_name), mode: extractString(onu.metadata?.mode), vlan: extractString(onu.metadata?.vlan), vlanPriority: extractString(onu.metadata?.vlan_priority), defaultVlan: extractString(onu.metadata?.default_vlan), defaultPriority: extractString(onu.metadata?.default_priority) })),
+      },
+      rapidDeployment: discoveredOnus.map((onu) => ({ onuId: onu.onuIndex ?? onu.serialNumber, status: normalizeStatus(onu.status), description: extractString(onu.metadata?.description), model: extractString(onu.metadata?.model), profile: extractString(onu.metadata?.profile_name), mode: extractString(onu.metadata?.mode), information: extractString(onu.metadata?.information), deploymentStatus: extractString(onu.metadata?.deployment_status) })),
+    },
+  };
+}
+
 function parseOnuLine(line: string, command: string): DiscoveredOnu | null {
   const trimmed = line.trim();
   if (!trimmed || /^([-=]+|index|interface|pon\s+|onu\s+id|port\s+)/i.test(trimmed)) return null;
 
   const serialNumber = extractSerial(trimmed);
-  if (!serialNumber) return null;
-
   const onuIndex = extractOnuIndex(trimmed);
   const location = extractPonLocation(trimmed, onuIndex);
   const rxPower = extractRxPower(trimmed);
-  const metadata = extractMetadata(trimmed);
+  const metadata = {
+    ...(extractMetadata(trimmed) ?? {}),
+    ...(extractOnuCommandMetadata(trimmed) ?? {}),
+  };
+
+  if (!serialNumber && !onuIndex && Object.keys(metadata).length === 0) return null;
 
   return {
-    serialNumber,
+    serialNumber: serialNumber ?? '',
     onuIndex,
     status: extractStatus(trimmed),
     rxPower,
@@ -140,6 +313,112 @@ function parseOnuLine(line: string, command: string): DiscoveredOnu | null {
     metadata,
     raw: { command, line: trimmed },
   };
+}
+
+function extractOnuCommandMetadata(line: string) {
+  const trimmed = line.trim();
+  const onuCommand = trimmed.match(/^(?:onu|ont)\s+(\S+)\s+(.+)$/i);
+  if (!onuCommand) return undefined;
+
+  const [, onuIndex, rest] = onuCommand;
+  const metadata: Record<string, unknown> = { onuIndex };
+
+  const exactPatterns: Array<[RegExp, (match: RegExpMatchArray) => void]> = [
+    [/^onu\s+\S+\s+desc\s+(.+)$/i, (m) => { metadata.description = m[1].trim(); }],
+    [/^onu\s+\S+\s+profile\s+alarm\s+name\s+(.+)$/i, (m) => { metadata.alarm_profile_name = m[1].trim(); }],
+    [/^onu\s+\S+\s+profile\s+pri\s+name\s+(.+)$/i, (m) => { metadata.profile_name = m[1].trim(); }],
+    [/^onu\s+\S+\s+tcont\s+(\d+)\s+dba\s+(\S+)$/i, (m) => { metadata[`tcont_${m[1]}_dba`] = m[2].trim(); }],
+    [/^onu\s+\S+\s+gemport\s+(\d+)\s+tcont\s+(\d+)\s+gemport_name\s+(\S+)(?:\s+portid\s+(\d+))?/i,
+      (m) => {
+        metadata[`gemport_${m[1]}_name`] = m[3].trim();
+        if (m[4]) metadata[`gemport_${m[1]}_port_id`] = Number(m[4]);
+      }],
+    [/^onu\s+\S+\s+gemport\s+(\d+)\s+traffic-limit\s+downstream\s+(\S+)$/i, (m) => { metadata[`gemport_${m[1]}_traffic_limit_downstream`] = m[2].trim(); }],
+    [/^onu\s+\S+\s+service\s+\S+\s+gemport\s+(\d+)\s+vlan\s+(.+)$/i, (m) => { metadata[`service_gemport_${m[1]}_vlan`] = m[2].trim(); }],
+    [/^onu\s+\S+\s+service-port\s+(\d+)\s+gemport\s+(\d+)\s+uservlan\s+(\d+)\s+vlan\s+(\d+)(?:\s+new_cos\s+(\d+))?/i,
+      (m) => {
+        metadata[`service_port_${m[1]}_gemport`] = Number(m[2]);
+        metadata[`service_port_${m[1]}_uservlan`] = Number(m[3]);
+        metadata[`service_port_${m[1]}_vlan`] = Number(m[4]);
+        if (m[5]) metadata[`service_port_${m[1]}_new_cos`] = Number(m[5]);
+      }],
+    [/^onu\s+\S+\s+pri\s+equid\s+(\S+)$/i, (m) => { metadata.pri_equid = m[1].trim(); }],
+    [/^onu\s+\S+\s+deactivate$/i, () => { metadata.admin_state = 'inactive'; }],
+    [/^onu\s+\S+\s+activate$/i, () => { metadata.admin_state = 'active'; }],
+    [/^onu\s+\S+\s+pri\s+wan_adv\s+index\s+\d+\s+route\s+mode\s+(\S+)/i, (m) => { metadata.wan_adv_route_mode = m[1].trim(); }],
+    [/^onu\s+\S+\s+pri\s+wan_adv\s+index\s+\d+\s+route\s+ipv4\s+pppoe\s+proxy\s+(disable|enable)\s+user\s+(\S+)/i,
+      (m) => { metadata.wan_adv_pppoe_proxy = m[1].trim(); metadata.wan_adv_pppoe_user = m[2].trim(); }],
+    [/^onu\s+\S+\s+pri\s+wifi_ssid\s+(\d+)\s+name\s+([^\s]+).*auth_mode\s+(\S+)\s+encrypt_type\s+(\S+)\s+shared_key\s+(\S+)\s+rekey_interval\s+(\d+)/i,
+      (m) => {
+        metadata[`wifi_ssid_${m[1]}_name`] = m[2].trim();
+        metadata[`wifi_ssid_${m[1]}_auth_mode`] = m[3].trim();
+        metadata[`wifi_ssid_${m[1]}_encrypt_type`] = m[4].trim();
+        metadata[`wifi_ssid_${m[1]}_shared_key`] = m[5].trim();
+        metadata[`wifi_ssid_${m[1]}_rekey_interval`] = Number(m[6]);
+      }],
+  ];
+
+  for (const [pattern, handler] of exactPatterns) {
+    const matched = trimmed.match(pattern);
+    if (matched) {
+      handler(matched);
+      return metadata;
+    }
+  }
+
+  const tokens = rest.match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const rawToken = tokens[i];
+    const token = rawToken.replace(/^['"]|['"]$/g, '');
+    const kvMatch = token.match(/^([^=]+)=(.+)$/);
+    let key = kvMatch ? kvMatch[1].toLowerCase().replace(/-/g, '_') : token.toLowerCase().replace(/-/g, '_');
+    if (kvMatch) {
+      const rawValue = kvMatch[2].replace(/^['"]|['"]$/g, '');
+      metadata[key] = parseValue(rawValue);
+      continue;
+    }
+
+    const nextToken = tokens[i + 1];
+    if (!nextToken) break;
+    let rawValue = nextToken.replace(/^['"]|['"]$/g, '');
+
+    if (['desc', 'description', 'name', 'alias', 'profile', 'model', 'vendor_id', 'product_code', 'product_serial_number', 'equipment_id', 'chip_information', 'region_code', 'onu_type'].includes(key)) {
+      const remaining = tokens.slice(i + 1).map((item) => item.replace(/^['"]|['"]$/g, '')).join(' ');
+      metadata[key] = remaining.trim();
+      break;
+    }
+
+    if (/^(true|false)$/i.test(rawValue)) {
+      metadata[key] = rawValue.toLowerCase() === 'true';
+      i += 1;
+      continue;
+    }
+
+    if (/^-?\d+(?:\.\d+)?$/.test(rawValue)) {
+      metadata[key] = Number(rawValue);
+      i += 1;
+      continue;
+    }
+
+    if (/^[A-Za-z0-9_.@/]+$/.test(rawValue)) {
+      metadata[key] = rawValue;
+      i += 1;
+      continue;
+    }
+  }
+
+  if (metadata.desc && typeof metadata.desc === 'string') {
+    metadata.description = metadata.desc;
+    delete metadata.desc;
+  }
+
+  return Object.keys(metadata).length > 1 ? metadata : undefined;
+}
+
+function parseValue(rawValue: string) {
+  if (/^(true|false)$/i.test(rawValue)) return rawValue.toLowerCase() === 'true';
+  if (/^-?\d+(?:\.\d+)?$/.test(rawValue)) return Number(rawValue);
+  return rawValue;
 }
 
 function extractSerial(line: string) {
@@ -224,12 +503,69 @@ function extractPonMetadata(line: string) {
   return Object.keys(metadata).length ? metadata : undefined;
 }
 
+function parseMacTableFromOutputs(outputs: Record<string, string>) {
+  return Object.entries(outputs)
+    .filter(([command]) => /^show mac address-table$/i.test(command))
+    .flatMap(([, output]) => output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => parseMacTableLine(line)).filter((entry): entry is { vlanId: number; macAddress: string; type: string; port: string } => Boolean(entry)));
+}
+
+function parseMacTableLine(line: string) {
+  const match = line.match(/^(?:VLAN|vlan)?\s*(\d+)\s+([0-9A-Fa-f:.-]+)\s+(\S+)\s+(.+)$/i);
+  if (!match) return undefined;
+  const [, vlan, macAddress, type, port] = match;
+  return { vlanId: Number(vlan), macAddress, type, port: port.trim() };
+}
+
+function parsePortMetadataFromOutputs(outputs: Record<string, string>) {
+  return Object.entries(outputs)
+    .filter(([command]) => /^show interface vlan$/i.test(command))
+    .flatMap(([, output]) => output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => parsePortLine(line)).filter((entry): entry is { portId: string; linkStatus: string } => Boolean(entry)));
+}
+
+function parsePortLine(line: string) {
+  const match = line.match(/^Interface\s+(\S+)\s+is\s+(.+)$/i);
+  if (!match) return undefined;
+  return { portId: match[1], linkStatus: match[2].toLowerCase() };
+}
+
+function flattenMetadata(metadata: Record<string, unknown>) {
+  return Object.entries(metadata).reduce<Record<string, unknown>>((acc, [key, value]) => {
+    if (value !== undefined && value !== null) {
+      acc[key] = value;
+    }
+    return acc;
+  }, {});
+}
+
+function normalizeStatus(value: unknown) {
+  if (typeof value === 'string') {
+    const lower = value.toLowerCase();
+    if (lower.includes('online') || lower.includes('active') || lower.includes('up')) return 'online';
+    if (lower.includes('offline') || lower.includes('down')) return 'offline';
+    if (lower.includes('power')) return 'power_off';
+    if (lower.includes('wire')) return 'wire_down';
+    if (lower.includes('inactive')) return 'inactive';
+  }
+  return 'unknown';
+}
+
+function extractString(value: unknown) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
 function extractMetadata(line: string) {
   const metadata: Record<string, unknown> = {};
 
-  const keyValue = line.match(/^(?:\s*[-*\[]*)?\s*([A-Za-z ]+?)\s*[:=]\s*(.+?)\s*$/);
+  const keyValue = line.match(/^(?:\s*[-*[]*)?\s*([A-Za-z ]+?)\s*[:=]\s*(.+?)\s*$/);
   if (keyValue) {
-    const key = keyValue[1].trim().toLowerCase().replace(/\s+/g, '_');
+    const key = keyValue[1]
+      .trim()
+      .toLowerCase()
+      .replace(/[^\w]+/g, '_')
+      .replace(/__+/g, '_')
+      .replace(/^_+|_+$/g, '');
     const rawValue = keyValue[2].trim();
     let value: string | number | boolean = rawValue;
     if (/^-?\d+(?:\.\d+)?$/.test(rawValue)) value = Number(rawValue);

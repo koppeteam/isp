@@ -1,0 +1,141 @@
+﻿show onu info
+show onu information
+show onu state
+show onu version
+show onu auto-find
+show onu allowlist
+show onu statistics monitor status
+show interface
+show interface brief
+show interface vlan
+show interface gigabitEthernet
+show interface gpon
+show mac address-table
+show vlan
+show vlan all
+show vlan <1-4094>
+show running-config
+show startup-config
+show version
+show sys cpu
+show sys mem
+show sys power
+show sys ps
+show sys running-time
+show sys timezone
+show ip route
+show ipv6 route
+show arp table
+show ip interface
+show ipv6 interface
+show ip bgp summary
+show ipv6 bgp summary
+show ospf
+show ospf interface
+show ospf neighbor
+show dhcp-server
+show dhcp-snooping binding all
+show dhcp-snooping configuration interface all
+show snmp-server
+show ssh
+show telnet port
+show pppoe intermediate-agent information
+show pon optical transceiver all
+show pon transceiver-info all
+show profile onu
+show profile line
+show profile srv
+show profile alarm
+show profile pri
+show profile format
+show port protect-group index all
+show lldp neighbors
+show lldp interface gigabitEthernet
+show lldp interfaces
+show access-list
+show access-list ipv6
+show ip access-list
+show ipv6 access-list
+show route-map
+show queue-scheduler
+show radius
+show tacplus
+show web port
+show web login timeout
+show web verification-code
+show ntp
+show time
+show history
+show task all
+show operationlog all
+show alarm summary
+show alarm oamlog
+show fan
+show cpu line-rate
+show cpu pps-rate
+show perf-stats 15min
+show perf-stats 24hour
+show onu preset-profile
+show onu application
+show onu upgrade task id
+show onu-schedule-reboot
+show rogue-onu-detect info
+show rogue-onu-detect config
+show reserved vlan
+show channel-group summary
+show spanning-tree summary
+show bgp summary
+show bgp neighbors
+show ip bgp neighbors
+show ipv6 bgp neighbors
+show ip route summary
+show ipv6 route summary
+show interface loopback
+show interface aux
+show interface ifconfig
+show vlan dot1q-tunnel
+show ip ospf
+show ip ospf neighbor
+show ip ospf interface
+show ip route summary
+show ipv6 route summary
+show ip bgp neighbors
+show ipv6 bgp neighbors
+show spanning-tree interface all
+show spanning-tree mst configuration
+show spanning-tree summary totals
+show channel-group information
+show channel-group summary
+show mac address-table aging-time
+show ip igmp snooping configuration
+show ipv6 mld snooping
+show ipv6 mld snooping interface
+show lldp chassis
+show lldp configuration
+show lldp statistics
+show pppoe intermediate-agent information interface all
+show pppoe intermediate-agent information policy
+show queue-scheduler dscp mapping
+show queue-scheduler priority mapping
+show web language
+show web logo
+show zebra client
+show sys license
+show syslog flash level
+show syslog server
+show task all
+show operationlog status
+show perf-stats configuration
+show reserved vlan all
+show port monitor-traffic config
+show profile onu running-config
+show profile line running-config
+show profile srv running-config
+show profile alarm running-config
+show profile pri running-config
+show profile format running-config
+show onu auto-delete
+show onu locking allowlist
+show onu preset-profile
+show onu upgrade status
+show onu version

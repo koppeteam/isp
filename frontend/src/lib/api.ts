@@ -41,6 +41,7 @@ export const api = {
     return (rows && rows[0]) ?? ({} as OltDetail);
   },
   syncOlt: (oltId: string) => request<{ discovered: number; upserted: number; createdPons: number }>(`/olts/${oltId}/sync`, { discovered: 0, upserted: 0, createdPons: 0 }, { method: 'POST' }),
+  configCommands: (oltId: string) => request<{ ConfigCommand: { ONU_INFO: string } }>(`/olts/${oltId}/configCommands`, { ConfigCommand: { ONU_INFO: '' } }),
   rxHistory: (onuId: string) => request<RxPoint[]>(`/telemetry/onus/${onuId}/rx-history`, USE_DEMO_DATA ? demoRx : []),
   lastRadiusSession: (username: string) => request<RadiusSession | null>(`/radius/users/${username}/last-session`, USE_DEMO_DATA ? demoRadius : null),
 };

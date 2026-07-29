@@ -9,6 +9,7 @@ import { CrmConnectionPanel } from './components/CrmConnectionPanel';
 import { FiberTopology } from './components/FiberTopology';
 import { MetricCard } from './components/MetricCard';
 import { OltAccessPanel } from './components/OltAccessPanel';
+import { OltInventoryPage } from './components/OltInventoryPage';
 import { OnuTable } from './components/OnuTable';
 import { RxChart } from './components/RxChart';
 import { StatusChip } from './components/StatusChip';
@@ -35,6 +36,7 @@ export default function App() {
   const [rxHistory, setRxHistory] = useState<RxPoint[]>([]);
   const [radius, setRadius] = useState<RadiusSession | null>(null);
   const [selected, setSelected] = useState<Onu | undefined>();
+  const [selectedPage, setSelectedPage] = useState<'overview' | 'inventory'>('overview');
   const [filter, setFilter] = useState<'all' | OnuStatus>('all');
   const [query, setQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -153,40 +155,58 @@ export default function App() {
         </section>
 
         <section className="filter-strip">
-          {statuses.map((item) => (
-            <button key={item.key} className={filter === item.key ? 'active' : ''} onClick={() => setFilter(item.key)}>
-              {item.key === 'all' ? item.label : <StatusChip status={item.key} />}
+          <div className="page-toggle-buttons">
+            <button className={selectedPage === 'overview' ? 'active' : ''} onClick={() => setSelectedPage('overview')}>
+              Overview
             </button>
-          ))}
-        </section>
-
-        <motion.section className="dashboard-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <OnuTable onus={filteredOnus} selectedId={selected?.id ?? ''} onSelect={setSelected} />
-          <OltAccessPanel olts={olts} selectedId={selectedOlt?.id} details={oltDetails} onSelect={setSelectedOlt} onSync={(olt) => void syncOlt(olt)} syncingId={syncingOltId} />
-          <CustomerMap customers={customers} onus={onus} selectedId={selected?.id ?? ''} />
-          <RxChart data={rxHistory} />
-          <TroubleshootingPanel selected={selected} alarm={selectedAlarm} radius={radius} />
-          <CrmConnectionPanel selected={selected} />
-          <FiberTopology topology={topology} />
-          <section className="panel alarms-panel">
-            <div className="panel-heading">
-              <div>
-                <p>Wire Down Detection</p>
-                <h2>Active alarms</h2>
-              </div>
-              <BellRing size={22} />
-            </div>
-            <div className="alarm-list">
-              {alarms.map((alarm) => (
-                <article key={alarm.id} className={`alarm-item ${alarm.severity}`}>
-                  <strong>{alarm.title}</strong>
-                  <span>{alarm.description}</span>
-                  {alarm.onu && <StatusChip status={alarm.onu.status} />}
-                </article>
+            <button className={selectedPage === 'inventory' ? 'active' : ''} onClick={() => setSelectedPage('inventory')}>
+              OLT Inventory
+            </button>
+          </div>
+          {selectedPage === 'overview' && (
+            <div className="status-filter-buttons">
+              {statuses.map((item) => (
+                <button key={item.key} className={filter === item.key ? 'active' : ''} onClick={() => setFilter(item.key)}>
+                  {item.key === 'all' ? item.label : item.label}
+                </button>
               ))}
             </div>
-          </section>
-        </motion.section>
+          )}
+        </section>
+
+        {selectedPage === 'overview' ? (
+          <motion.section className="dashboard-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            <OnuTable onus={filteredOnus} selectedId={selected?.id ?? ''} onSelect={setSelected} />
+            <OltAccessPanel olts={olts} selectedId={selectedOlt?.id} details={oltDetails} onSelect={setSelectedOlt} onSync={(olt) => void syncOlt(olt)} syncingId={syncingOltId} />
+            <CustomerMap customers={customers} onus={onus} selectedId={selected?.id ?? ''} />
+            <RxChart data={rxHistory} />
+            <TroubleshootingPanel selected={selected} alarm={selectedAlarm} radius={radius} />
+            <CrmConnectionPanel selected={selected} />
+            <FiberTopology topology={topology} />
+            <section className="panel alarms-panel">
+              <div className="panel-heading">
+                <div>
+                  <p>Wire Down Detection</p>
+                  <h2>Active alarms</h2>
+                </div>
+                <BellRing size={22} />
+              </div>
+              <div className="alarm-list">
+                {alarms.map((alarm) => (
+                  <article key={alarm.id} className={`alarm-item ${alarm.severity}`}>
+                    <strong>{alarm.title}</strong>
+                    <span>{alarm.description}</span>
+                    {alarm.onu && <StatusChip status={alarm.onu.status} />}
+                  </article>
+                ))}
+              </div>
+            </section>
+          </motion.section>
+        ) : (
+          <motion.section className="inventory-panel-wrapper" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            <OltInventoryPage details={oltDetails} selectedOlt={selectedOlt} selectedOnu={selected} />
+          </motion.section>
+        )}
       </section>
     </main>
   );

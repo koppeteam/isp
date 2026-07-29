@@ -9,8 +9,7 @@ services:
       - postgres
       - redis
       - rabbitmq
-    networks:
-      - isp-network
+    network_mode: host
 
   postgres:
     image: timescale/timescaledb:latest-pg16
@@ -23,14 +22,14 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - isp-network
+      - backend-net
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
     networks:
-      - isp-network
+      - backend-net
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -41,14 +40,14 @@ services:
       - "5672:5672"
       - "15672:15672"
     networks:
-      - isp-network
+      - backend-net
 
 volumes:
   postgres_data:
 
 networks:
-  isp-network:
+  backend-net:
     driver: bridge
     ipam:
       config:
-        - subnet: 10.50.0.0/16
+        - subnet: 192.168.201.0/24

@@ -4,8 +4,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums';
 import { RequestUser } from '../../common/interfaces/request-user.interface';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AgentAuthGuard } from '../telemetry/agent-auth.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AgentOltEventDto, AgentOltUserDto } from './dto/agent-olt-user.dto';
 import { CreateOltCredentialDto } from './dto/create-olt-credential.dto';
 import { CreateOltDto } from './dto/create-olt.dto';
@@ -19,15 +19,15 @@ export class OltsController {
   constructor(private readonly olts: OltsService) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard)
-  list(@CurrentUser() user: RequestUser) {
-    return this.olts.list(user.organizationId);
+  async list(@CurrentUser() user: RequestUser | undefined) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    return this.olts.list(orgId);
   }
 
   @Get('details')
-  @UseGuards(JwtAuthGuard)
-  details(@CurrentUser() user: RequestUser) {
-    return this.olts.details(user.organizationId);
+  async details(@CurrentUser() user: RequestUser | undefined) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    return this.olts.details(orgId);
   }
 
   @Get('bootstrap/details')
@@ -50,9 +50,9 @@ export class OltsController {
   }
 
   @Get(':oltId/pons')
-  @UseGuards(JwtAuthGuard)
-  pons(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string) {
-    return this.olts.listPons(user.organizationId, oltId);
+  async pons(@CurrentUser() user: RequestUser | undefined, @Param('oltId') oltId: string) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    return this.olts.listPons(orgId, oltId);
   }
 
   @Post(':oltId/pons')
@@ -76,6 +76,12 @@ export class OltsController {
     return this.olts.sync(user.organizationId, oltId);
   }
 
+  @Get(':oltId/configCommands')
+  async configCommands(@CurrentUser() user: RequestUser | undefined, @Param('oltId') oltId: string) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    return this.olts.configCommands(orgId, oltId);
+  }
+
   @Post('agent/users')
   @UseGuards(AgentAuthGuard)
   upsertOltUser(@Body() dto: AgentOltUserDto) {
@@ -95,8 +101,8 @@ export class OltsController {
   }
 
   @Get(':oltId')
-  @UseGuards(JwtAuthGuard)
-  detail(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string) {
-    return this.olts.detail(user.organizationId, oltId);
+  async detail(@CurrentUser() user: RequestUser | undefined, @Param('oltId') oltId: string) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    return this.olts.detail(orgId, oltId);
   }
 }

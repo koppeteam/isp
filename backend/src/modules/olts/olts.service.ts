@@ -16,10 +16,12 @@ import { OltCredential } from './olt-credential.entity';
 import { OltEvent } from './olt-event.entity';
 import { OltUser } from './olt-user.entity';
 import { Olt } from './olt.entity';
-import { commandsForVendor, parseOnusFromOutputs, parseOltMetadataFromOutputs, parsePonsFromOutputs } from './polling/olt-output.parser';
-import { DiscoveredOnu, DiscoveredPon, OltConnectionProfile } from './polling/olt-polling.types';
-import { runSshCommands } from './polling/ssh-olt-client';
+import { buildStructuredSyncResponse, commandsForVendor, discoverVlanDetailCommands, parseOnusFromOutputs, parseOltMetadataFromOutputs, parsePonsFromOutputs, parseVlanMetadataFromOutputs } from './polling/olt-output.parser';
+import { DiscoveredOnu, DiscoveredPon, OltConnectionProfile, OltSyncResult } from './polling/olt-polling.types';
+import { runSshCommands, runSshConfigCommands, runSshConfigCommandsONUDetails } from './polling/ssh-olt-client';
 import { Pon } from './pon.entity';
+import { parseOnuState } from 'src/parser/onuParser/parseOnuState'
+import { parseShowOnuInfo } from 'src/parser/onuParser/parseOnuInfo'
 
 @Injectable()
 export class OltsService {
@@ -176,12 +178,32 @@ export class OltsService {
       }
     }
 
-    await this.sync(organization.id, olt.id);
+    try {
+      await this.sync(organization.id, olt.id);
+    } catch (error) {
+      // If sync fails (e.g., OLT unreachable), still return the OLT detail with error status
+      // This allows the frontend to proceed with the bootstrapped OLT even if live sync isn't possible
+    }
+
     const detail = await this.detail(organization.id, olt.id);
-    return [detail];
+    try {
+      const configCommand = await this.configCommands(organization.id, olt.id);
+      
+  
+     const rawONUState = configCommand.ConfigCommand?.["show onu state"] ?? null;
+     const rawONUInfo = configCommand.ConfigCommand?.["show onu info"] ?? null;
+     const onuInfo = parseShowOnuInfo(rawONUInfo)
+     const OnuState =  parseOnuState(rawONUState);
+     const onuDetails = await this.getONUDetails(organization.id, olt.id, onuInfo)
+
+       return [{ ...detail, ...configCommand }, { OnuState, onuInfo, onuDetails }];
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown config command error';
+      return [{ ...detail, ConfigCommand: { ONU_INFO: '', error: message } }];
+    }
   }
 
-  async sync(organizationId: string, oltId: string) {
+  async sync(organizationId: string, oltId: string): Promise<OltSyncResult> {
     const credential = await this.activeCredential(organizationId, oltId);
     if (!credential.olt) throw new NotFoundException('OLT not found');
     if (credential.protocol !== OltAccessProtocol.Ssh) {
@@ -203,12 +225,18 @@ export class OltsService {
       const profile = this.connectionProfile(credential);
       const commands = commandsForVendor(credential.olt.vendor, credential.olt.pollingProfile);
       const commandOutputs = await runSshCommands(profile, commands);
-      const oltMetadata = parseOltMetadataFromOutputs(commandOutputs);
-      const discovered = parseOnusFromOutputs(commandOutputs);
-      const parsedPons = parsePonsFromOutputs(commandOutputs);
+      const configCommandResult = await this.configCommands(organizationId, oltId);
+      const vlanCommands = discoverVlanDetailCommands(commandOutputs['show interface vlan'] ?? '');
+      const vlanOutputs = vlanCommands.length ? await runSshCommands(profile, vlanCommands) : {};
+      const combinedOutputs = { ...commandOutputs, ...vlanOutputs };
+      const oltMetadata = parseOltMetadataFromOutputs(combinedOutputs);
+      const discovered = parseOnusFromOutputs(combinedOutputs);
+      const parsedPons = parsePonsFromOutputs(combinedOutputs);
+      const vlanMetadata = parseVlanMetadataFromOutputs(vlanOutputs);
+      const structuredResponse = buildStructuredSyncResponse(combinedOutputs, discovered, parsedPons);
 
       await this.olts.update(oltId, {
-        metadata: { ...(credential.olt.metadata ?? {}), ...oltMetadata } as any,
+        metadata: { ...(credential.olt.metadata ?? {}), ...oltMetadata, vlanMetadata, structuredResponse } as any,
       });
 
       const synced = await this.syncDiscoveredOnus(organizationId, oltId, discovered, startedAt);
@@ -247,17 +275,7 @@ export class OltsService {
         },
       });
 
-      return {
-        oltId,
-        sampledAt: startedAt,
-        commands,
-        discovered: discovered.length,
-        parsedPons: parsedPons.length,
-        createdPons,
-        createdOnus: synced.createdOnus,
-        updatedOnus: synced.updatedOnus,
-        upserted: synced.upserted,
-      };
+      return this.normalizeOltSyncResult(oltId, startedAt, commands, commandOutputs, { ...oltMetadata, commandConfig: configCommandResult }, structuredResponse, discovered, parsedPons, createdPons, synced.createdOnus, synced.updatedOnus);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown OLT polling error';
       await this.credentials.update(credential.id, {
@@ -295,6 +313,26 @@ export class OltsService {
       }),
     );
     return this.safeCredential(credential);
+  }
+
+  async configCommands(organizationId: string, oltId: string) {
+    const credential = await this.activeCredential(organizationId, oltId);
+    if (!credential.olt) throw new NotFoundException('OLT not found');
+    if (credential.protocol !== OltAccessProtocol.Ssh) {
+      throw new BadRequestException('Config commands currently support SSH credentials. Add an SSH credential for this OLT.');
+    }
+
+    return runSshConfigCommands(this.connectionProfile(credential));
+  }
+
+    async getONUDetails(organizationId: string, oltId: string, onuInfo: any) {
+    const credential = await this.activeCredential(organizationId, oltId);
+    if (!credential.olt) throw new NotFoundException('OLT not found');
+    if (credential.protocol !== OltAccessProtocol.Ssh) {
+      throw new BadRequestException('Config commands currently support SSH credentials. Add an SSH credential for this OLT.');
+    }
+
+    return runSshConfigCommandsONUDetails(this.connectionProfile(credential), onuInfo);
   }
 
   async agentConfigs(organizationId: string) {
@@ -443,7 +481,12 @@ export class OltsService {
         status: item.status,
         lastRxPower: item.rxPower === undefined ? existing?.lastRxPower : item.rxPower.toFixed(2),
         lastSeenAt: sampledAt,
-        metadata: { ...(existing?.metadata ?? {}), discoveredFromOltId: oltId, lastPollRaw: item.raw },
+        metadata: {
+          ...(existing?.metadata ?? {}),
+          ...(item.metadata ?? {}),
+          discoveredFromOltId: oltId,
+          lastPollRaw: item.raw,
+        },
       });
       const saved = await this.onus.save(onu);
       if (existing) updatedOnus += 1;
@@ -513,6 +556,54 @@ export class OltsService {
       }),
     );
     return { pon, created: true };
+  }
+
+  private normalizeOltSyncResult(
+    oltId: string,
+    sampledAt: Date,
+    commands: string[],
+    commandOutputs: Record<string, string>,
+    metadata: Record<string, unknown>,
+    structuredResponse: ReturnType<typeof buildStructuredSyncResponse>,
+    discoveredOnus: DiscoveredOnu[],
+    discoveredPons: DiscoveredPon[],
+    createdPons: number,
+    createdOnus: number,
+    updatedOnus: number,
+  ): OltSyncResult {
+    const onusBySerial = discoveredOnus.reduce<Record<string, DiscoveredOnu>>((acc, onu) => {
+      acc[onu.serialNumber] = onu;
+      return acc;
+    }, {});
+
+    const onusByIndex = discoveredOnus.reduce<Record<string, DiscoveredOnu>>((acc, onu) => {
+      if (onu.onuIndex) acc[onu.onuIndex] = onu;
+      return acc;
+    }, {});
+
+    const ponsByLocation = discoveredPons.reduce<Record<string, DiscoveredPon>>((acc, pon) => {
+      acc[`${pon.slot}/${pon.port}`] = pon;
+      return acc;
+    }, {});
+
+    return {
+      oltId,
+      sampledAt: sampledAt.toISOString(),
+      commands,
+      metadata,
+      commandOutputs,
+      structuredResponse,
+      onus: discoveredOnus,
+      onusBySerial,
+      onusByIndex,
+      pons: discoveredPons,
+      ponsByLocation,
+      createdPons,
+      createdOnus,
+      updatedOnus,
+      parsedPons: discoveredPons.length,
+      upserted: createdOnus + updatedOnus,
+    };
   }
 
   private encryptionKey() {

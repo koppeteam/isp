@@ -21,10 +21,20 @@ Production-oriented NestJS backend for a realtime multi-vendor ISP monitoring Sa
 
 ## Run
 
+### Docker (for general use)
+
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
+
+### Local host (recommended for private OLT networks)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1
+```
+
+This runs the backend directly on your host so it can reach private OLT networks such as `172.18.34.207` without Docker networking interference.
 
 Swagger is available at `http://localhost:4000/docs`.
 
