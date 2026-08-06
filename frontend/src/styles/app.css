@@ -203,13 +203,28 @@ button {
   position: absolute;
   inset: 0;
   transform-origin: center center;
+  z-index: 0;
+}
+
+.leaflet-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
 }
 
 .map-toolbar {
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 10;
+  z-index: 10000;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -301,7 +316,7 @@ button {
   background: #f1f5f9;
 }
 
-.map-canvas iframe {
+.map-iframe {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -309,6 +324,17 @@ button {
   border: 0;
   filter: saturate(0.95) contrast(1.04);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.map-iframe.visible {
+  opacity: 1;
+}
+
+.map-iframe.hidden {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .link-layer {
@@ -335,11 +361,76 @@ button {
   stroke-dasharray: 4 4;
 }
 
+/* blinking animation for down markers/links */
+@keyframes blink {
+  0% { opacity: 1; }
+  50% { opacity: 0.15; }
+  100% { opacity: 1; }
+}
+
+.blink {
+  animation: blink 1s linear infinite;
+}
+
+.down-link {
+  stroke: #d92d20;
+  stroke-dasharray: 8 4;
+  stroke-width: 2.4;
+}
+
+.map-marker.down {
+  animation: blink 1s linear infinite;
+}
+
 .map-marker,
 .picked-point {
   position: absolute;
   transform: translate(-50%, -50%);
+  z-index: 9998;
 }
+
+.map-pan-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(2, 42px);
+  gap: 10px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.88);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.22);
+  z-index: 9999;
+}
+
+.map-pan-controls button {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.map-pan-controls button:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.map-pan-controls button:active {
+  transform: translateY(1px);
+}
+
+.map-pan-controls button:nth-child(1) { grid-column: 2; grid-row: 1; }
+.map-pan-controls button:nth-child(2) { grid-column: 1; grid-row: 2; }
+.map-pan-controls button:nth-child(3) { grid-column: 3; grid-row: 2; }
+.map-pan-controls button:nth-child(4) { grid-column: 2; grid-row: 2; }
 
 .map-marker {
   display: grid;
@@ -367,6 +458,27 @@ button {
   background: #1f2937;
   color: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  position: relative;
+}
+
+.marker-edit-button {
+  position: absolute;
+  right: -8px;
+  top: -8px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111827;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.4);
+}
+
+.marker-edit-button:hover {
+  background: #f8fafc;
 }
 
 .marker-tooltip {

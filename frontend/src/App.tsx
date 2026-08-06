@@ -1,5 +1,7 @@
-import { Fragment, FormEvent, MouseEvent, useEffect, useMemo, useState, useRef } from 'react';
-import { Cable, ChevronDown, ChevronUp, GitBranch, Link2, LocateFixed, MapPin, Network, Plus, RefreshCw, Router, Save, Table2, Trash2, UserRound } from 'lucide-react';
+import { Fragment, FormEvent, MouseEvent, WheelEvent, useEffect, useMemo, useState, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Cable, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Edit3, GitBranch, Link2, LocateFixed, MapPin, Network, Plus, RefreshCw, Router, Save, Table2, Trash2, UserRound } from 'lucide-react';
 import { api } from './lib/api';
 import { useOuiData, type Device, type DeviceType, type OnuDetails, type OnuInfo, type OnuState } from './contexts/OuiDataContext';
 import type { TopologyDevice as ApiTopologyDevice } from './lib/api';
@@ -29,6 +31,10 @@ function mapBBox(center: { lat: number; lng: number }, zoom: number) {
   return { minLat, minLng, maxLat, maxLng };
 }
 
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
 function fromApiDevice(device: ApiTopologyDevice): Device {
   return {
     id: device.id,
@@ -44,6 +50,13 @@ function fromApiDevice(device: ApiTopologyDevice): Device {
   };
 }
 
+function getTileLayerConfig(view: 'satellite' | 'light') {
+  if (view === 'satellite') {
+    return { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 18 };
+  }
+  return { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxNativeZoom: 19 };
+}
+
 export default function App() {
   const { bootstrapData, onuStates, onuInfo, onuDetails, users, setUsers, devices, setDevices, loading, refreshBootstrap } = useOuiData();
   const [selectedId, setSelectedId] = useState<string>();
@@ -53,6 +66,16 @@ export default function App() {
   const [zoom, setZoom] = useState(16);
   const [mapView, setMapView] = useState<'satellite' | 'light'>('satellite');
   const [mapSearch, setMapSearch] = useState('');
+  const leafletMapRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const mapCenterRef = useRef(mapCenter);
+  const mapMoveRAF = useRef<number | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const mapPanAnimation = useRef<number | null>(null);
+  const lastPanPoint = useRef<null | { x: number; y: number; t: number }>(null);
+  const velocityRef = useRef<{ lat: number; lng: number }>({ lat: 0, lng: 0 });
+  const inertiaAnim = useRef<number | null>(null);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [showSearchResults, setShowSearchResults] = useState(false);
@@ -161,10 +184,248 @@ export default function App() {
   }, [bootstrapData.length, devices.length, loading, refreshBootstrap]);
 
   useEffect(() => {
+    mapCenterRef.current = mapCenter;
+  }, [mapCenter]);
+
+  useEffect(() => {
     if (!notice) return;
     const timeout = window.setTimeout(() => setNotice(''), 3500);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+
+  function cancelMapPanAnimation() {
+    if (mapPanAnimation.current !== null) {
+      window.cancelAnimationFrame(mapPanAnimation.current);
+      mapPanAnimation.current = null;
+    }
+    if (inertiaAnim.current !== null) {
+      window.cancelAnimationFrame(inertiaAnim.current);
+      inertiaAnim.current = null;
+    }
+  }
+
+  function animateMapCenter(targetCenter: { lat: number; lng: number }) {
+    cancelMapPanAnimation();
+    const startCenter = mapCenterRef.current;
+    const duration = 260;
+    const startTime = performance.now();
+
+    function step(now: number) {
+      const t = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const nextCenter = {
+        lat: startCenter.lat + (targetCenter.lat - startCenter.lat) * ease,
+        lng: startCenter.lng + (targetCenter.lng - startCenter.lng) * ease,
+      };
+      setMapCenter(nextCenter);
+      if (t < 1) {
+        mapPanAnimation.current = window.requestAnimationFrame(step);
+      } else {
+        mapPanAnimation.current = null;
+      }
+    }
+
+    mapPanAnimation.current = window.requestAnimationFrame(step);
+  }
+
+  useEffect(() => {
+    if (!leafletMapRef.current || mapInstanceRef.current) return;
+
+    const map = L.map(leafletMapRef.current, {
+      zoomControl: false,
+      attributionControl: false,
+      minZoom: 1,
+      maxZoom: 20,
+      inertia: true,
+      zoomSnap: 1,
+      zoomDelta: 1,
+    });
+
+    map.setView([mapCenter.lat, mapCenter.lng], zoom);
+    const cfg = getTileLayerConfig(mapView);
+    const tileLayer = L.tileLayer(cfg.url, {
+      attribution: '© OpenStreetMap contributors | © Esri',
+      maxZoom: 20,
+      maxNativeZoom: cfg.maxNativeZoom,
+      subdomains: 'abc',
+    });
+    tileLayer.addTo(map);
+
+    tileLayerRef.current = tileLayer;
+    mapInstanceRef.current = map;
+
+    const scheduleMapUpdate = () => {
+      if (mapMoveRAF.current !== null) return;
+      mapMoveRAF.current = window.requestAnimationFrame(() => {
+        const center = map.getCenter();
+        setMapCenter({ lat: center.lat, lng: center.lng });
+        setZoom(Math.round(map.getZoom()));
+        mapMoveRAF.current = null;
+      });
+    };
+
+    map.on('move', scheduleMapUpdate);
+    map.on('zoom', scheduleMapUpdate);
+    map.on('click', (event) => handleLeafletMapClick(event.latlng));
+    map.on('dblclick', (event) => handleLeafletMapDoubleClick(event.latlng));
+    map.on('contextmenu', (event) => handleLeafletMapContextMenu(event.latlng));
+
+    mapInstanceRef.current = map;
+    setMapReady(true);
+
+    return () => {
+      if (mapMoveRAF.current !== null) {
+        window.cancelAnimationFrame(mapMoveRAF.current);
+        mapMoveRAF.current = null;
+      }
+      map.off('move', scheduleMapUpdate);
+      map.off('zoom', scheduleMapUpdate);
+      map.off('click');
+      map.off('dblclick');
+      map.off('contextmenu');
+      map.remove();
+      mapInstanceRef.current = null;
+      tileLayerRef.current = null;
+      setMapReady(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    const tileLayer = tileLayerRef.current;
+    const map = mapInstanceRef.current;
+    if (!tileLayer || !map) return;
+    const cfg = getTileLayerConfig(mapView);
+    tileLayer.setUrl(cfg.url);
+    // tell Leaflet the native max zoom so it will upscale tiles when needed
+    // and prevent user from zooming past available tiles
+    // update tileLayer option and map max zoom
+    tileLayer.options.maxNativeZoom = cfg.maxNativeZoom;
+    map.setMaxZoom(cfg.maxNativeZoom);
+    // clamp our app zoom state if it's above native
+    setZoom((z) => Math.min(z, cfg.maxNativeZoom));
+  }, [mapView]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const center = map.getCenter();
+    if (Math.abs(center.lat - mapCenter.lat) > 1e-6 || Math.abs(center.lng - mapCenter.lng) > 1e-6) {
+      map.setView([mapCenter.lat, mapCenter.lng], map.getZoom(), {
+        animate: true,
+        duration: 0.3,
+      });
+    }
+  }, [mapCenter]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    if (Math.round(map.getZoom()) !== zoom) {
+      map.setZoom(zoom, { animate: true });
+    }
+  }, [zoom]);
+
+  function handleLeafletMapClick(latlng: L.LatLng) {
+    const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    const nearby = selectNearbyDevice(nextPoint);
+    if (nearby) {
+      selectDevice(nearby.id);
+    }
+  }
+
+  function handleLeafletMapDoubleClick(latlng: L.LatLng) {
+    const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    const nearby = selectNearbyDevice(nextPoint);
+    if (nearby) {
+      selectDevice(nearby.id);
+    }
+  }
+
+  function handleLeafletMapContextMenu(latlng: L.LatLng) {
+    const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    const nearby = selectNearbyDevice(nextPoint);
+    if (nearby) {
+      selectDevice(nearby.id);
+      return;
+    }
+    setMapPick(nextPoint);
+    setIsAddDeviceOpen(true);
+  }
+
+  function handleViewportContextMenu(event: any) {
+    // called for right-clicks on overlaying elements
+    event.preventDefault();
+    const map = mapInstanceRef.current;
+    const container = leafletMapRef.current;
+    if (map && container) {
+      const rect = container.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      const latlng = map.containerPointToLatLng(L.point(px, py));
+      handleLeafletMapContextMenu(latlng);
+      return;
+    }
+    // fallback to app-level viewport mapping
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    const nextPoint = viewportPointToLatLng(x, y);
+    const fakeLatLng = L.latLng(nextPoint.lat, nextPoint.lng);
+    handleLeafletMapContextMenu(fakeLatLng);
+  }
+
+  function handleViewportTouchStart(event: any) {
+    // two-finger tap => open context menu at midpoint
+    if (!event.touches || event.touches.length !== 2) return;
+    event.preventDefault();
+    const t1 = event.touches[0];
+    const t2 = event.touches[1];
+    const mx = (t1.clientX + t2.clientX) / 2;
+    const my = (t1.clientY + t2.clientY) / 2;
+    const map = mapInstanceRef.current;
+    const container = leafletMapRef.current;
+    if (map && container) {
+      const rect = container.getBoundingClientRect();
+      const px = mx - rect.left;
+      const py = my - rect.top;
+      const latlng = map.containerPointToLatLng(L.point(px, py));
+      handleLeafletMapContextMenu(latlng);
+    }
+  }
+
+  function panMapBy(deltaLat: number, deltaLng: number) {
+    const current = mapCenterRef.current;
+    const target = {
+      lat: clamp(current.lat + deltaLat, globalMapBounds.minLat, globalMapBounds.maxLat),
+      lng: clamp(current.lng + deltaLng, globalMapBounds.minLng, globalMapBounds.maxLng),
+    };
+    animateMapCenter(target);
+  }
+
+  function startInertia() {
+    if (inertiaAnim.current !== null) return;
+    let last = performance.now();
+    function step(now: number) {
+      const dt = Math.max(1, now - last);
+      last = now;
+      const v = velocityRef.current;
+      if (!v) return;
+      const nextLat = mapCenterRef.current.lat + v.lat * dt;
+      const nextLng = mapCenterRef.current.lng + v.lng * dt;
+      setMapCenter({
+        lat: clamp(nextLat, globalMapBounds.minLat, globalMapBounds.maxLat),
+        lng: clamp(nextLng, globalMapBounds.minLng, globalMapBounds.maxLng),
+      });
+      const decay = Math.pow(0.92, dt / 16);
+      velocityRef.current = { lat: v.lat * decay, lng: v.lng * decay };
+      if (Math.hypot(velocityRef.current.lat, velocityRef.current.lng) < 0.0000005) {
+        inertiaAnim.current = null;
+        return;
+      }
+      inertiaAnim.current = window.requestAnimationFrame(step);
+    }
+    inertiaAnim.current = window.requestAnimationFrame(step);
+  }
 
   const counts = useMemo(() => {
     const onuDevices = devices.filter((device) => device.type === 'onu');
@@ -186,32 +447,52 @@ export default function App() {
 
   function Polyline({ positions, color = 'green', center, zoom }: PolylineProps) {
     if (positions.length < 2) return null;
-    const points = positions
-      .map(([lat, lng]) => {
-        const point = project(lat, lng, center, zoom);
-        return `${point.x},${point.y}`;
-      })
-      .join(' ');
-    return <polyline points={points} fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />;
+    const pts: string[] = [];
+    for (const [lat, lng] of positions) {
+      const viewportPoint = getViewportPercent(lat, lng);
+      const point = viewportPoint ?? project(lat, lng, center, zoom);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        // invalid point, abort rendering this polyline
+        return null;
+      }
+      pts.push(`${point.x},${point.y}`);
+    }
+    if (pts.length < 2) return null;
+    const points = pts.join(' ');
+    const className = color === 'green' ? 'up-link' : 'down-link blink';
+    return <polyline className={className} points={points} fill="none" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />;
+  }
+
+  function getViewportPercent(lat: number, lng: number) {
+    const map = mapInstanceRef.current;
+    if (!map) return null;
+    const point = map.latLngToContainerPoint([lat, lng]);
+    const size = map.getSize();
+    if (!size.x || !size.y) return null;
+    return {
+      x: (point.x / size.x) * 100,
+      y: (point.y / size.y) * 100,
+    };
   }
 
   const clusteredMarkers = useMemo(() => {
+    const map = mapInstanceRef.current;
     const groups: Array<{ devices: Device[]; x: number; y: number }> = [];
-    const threshold = 4;
-    // cluster across all devices on the map (include unlinked devices)
+    const threshold = map ? 6 : 4;
     devices.forEach((device) => {
-      const point = project(device.lat, device.lng, mapCenter, zoom);
-      const group = groups.find((candidate) => Math.hypot(candidate.x - point.x, candidate.y - point.y) < threshold);
+      const point = map ? getViewportPercent(device.lat, device.lng) : null;
+      const effectivePoint = point ?? project(device.lat, device.lng, mapCenter, zoom);
+      const group = groups.find((candidate) => Math.hypot(candidate.x - effectivePoint.x, candidate.y - effectivePoint.y) < threshold);
       if (group) {
         group.devices.push(device);
-        group.x = (group.x * (group.devices.length - 1) + point.x) / group.devices.length;
-        group.y = (group.y * (group.devices.length - 1) + point.y) / group.devices.length;
+        group.x = (group.x * (group.devices.length - 1) + effectivePoint.x) / group.devices.length;
+        group.y = (group.y * (group.devices.length - 1) + effectivePoint.y) / group.devices.length;
       } else {
-        groups.push({ devices: [device], x: point.x, y: point.y });
+        groups.push({ devices: [device], x: effectivePoint.x, y: effectivePoint.y });
       }
     });
     return groups;
-  }, [devices, mapCenter, zoom]);
+  }, [devices, mapCenter, zoom, mapReady]);
 
   const parentOptions = useMemo(() => devices.filter((device) => device.id !== selectedDevice?.id && device.type !== 'onu'), [devices, selectedDevice?.id]);
   // parent candidates should be non-ONU devices
@@ -606,6 +887,12 @@ export default function App() {
 
   function handleViewportMouseDown(event: MouseEvent<HTMLDivElement>) {
     if (draggingId) return;
+    // cancel any ongoing inertia animation
+    if (inertiaAnim.current !== null) {
+      window.cancelAnimationFrame(inertiaAnim.current);
+      inertiaAnim.current = null;
+      velocityRef.current = { lat: 0, lng: 0 };
+    }
     const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
@@ -613,6 +900,7 @@ export default function App() {
     const startLat = bbox.maxLat - y * (bbox.maxLat - bbox.minLat);
     const startLng = bbox.minLng + x * (bbox.maxLng - bbox.minLng);
     panState.current = { startX: x, startY: y, startLat, startLng, startCenter: { ...mapCenter } };
+    lastPanPoint.current = { x, y, t: performance.now() };
   }
 
   function handleViewportMouseMove(event: MouseEvent<HTMLDivElement>) {
@@ -630,10 +918,33 @@ export default function App() {
       lng: Math.max(globalMapBounds.minLng, Math.min(globalMapBounds.maxLng, panState.current.startCenter.lng + deltaLng)),
     };
     setMapCenter(nextCenter);
+    mapCenterRef.current = nextCenter;
+    // compute instantaneous velocity (degrees per ms)
+    const now = performance.now();
+    const last = lastPanPoint.current;
+    if (last) {
+      const dt = Math.max(1, now - last.t);
+      const currentBbox = mapBBox(mapCenterRef.current, zoom);
+      const widthLng = currentBbox.maxLng - currentBbox.minLng;
+      const heightLat = currentBbox.maxLat - currentBbox.minLat;
+      const dx = x - last.x;
+      const dy = y - last.y;
+      const deltaLatInstant = -dy * heightLat;
+      const deltaLngInstant = dx * widthLng;
+      velocityRef.current = { lat: deltaLatInstant / dt, lng: deltaLngInstant / dt };
+    }
+    lastPanPoint.current = { x, y, t: now };
   }
 
   function handleViewportMouseUp() {
+    // when user releases, start inertia if velocity exists
+    const v = velocityRef.current;
     panState.current = null;
+    lastPanPoint.current = null;
+    const speed = Math.hypot(v.lat, v.lng);
+    if (speed > 0.000005) {
+      startInertia();
+    }
   }
 
   async function handleLocateCurrent() {
@@ -643,7 +954,15 @@ export default function App() {
       return;
     }
     browserNavigator.geolocation.getCurrentPosition(
-      (position: GeolocationPosition) => setMapCenter({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      (position: GeolocationPosition) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        setMapCenter({ lat, lng });
+        const map = mapInstanceRef.current;
+        if (map) {
+          map.setView([lat, lng], map.getZoom(), { animate: true });
+        }
+      },
       () => setNotice('Unable to get current location'),
     );
   }
@@ -657,6 +976,15 @@ export default function App() {
   }
 
   function selectNearbyDevice(target: { lat: number; lng: number }) {
+    const map = mapInstanceRef.current;
+    if (map) {
+      const targetPoint = map.latLngToContainerPoint([target.lat, target.lng]);
+      return devices.find((d) => {
+        const devicePoint = map.latLngToContainerPoint([d.lat, d.lng]);
+        return devicePoint.distanceTo(targetPoint) < 24;
+      });
+    }
+
     const threshold = 2.5;
     return devices.find((d) => {
       const p = project(d.lat, d.lng, mapCenter, zoom);
@@ -693,11 +1021,6 @@ export default function App() {
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
-      return;
-    }
-    setMapPick(nextPoint);
-    if (!selectedDevice) {
-      setIsAddDeviceOpen(true);
     }
   }
 
@@ -710,12 +1033,24 @@ export default function App() {
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
-      return;
     }
-    setMapPick(nextPoint);
-    if (!selectedDevice) {
-      setIsAddDeviceOpen(true);
-    }
+  }
+
+  function handleViewportWheel(event: WheelEvent<HTMLDivElement>) {
+    event.preventDefault();
+    if (draggingId) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    const bbox = mapBBox(mapCenter, zoom);
+    const lat = bbox.maxLat - y * (bbox.maxLat - bbox.minLat);
+    const lng = bbox.minLng + x * (bbox.maxLng - bbox.minLng);
+    const deltaFactor = 0.002 * (21 - zoom);
+    const nextCenter = {
+      lat: Math.max(globalMapBounds.minLat, Math.min(globalMapBounds.maxLat, mapCenter.lat + event.deltaY * deltaFactor)),
+      lng: Math.max(globalMapBounds.minLng, Math.min(globalMapBounds.maxLng, mapCenter.lng + event.deltaX * deltaFactor)),
+    };
+    setMapCenter(nextCenter);
   }
 
   function handleMapContextMenu(event: MouseEvent<HTMLDivElement>) {
@@ -731,14 +1066,15 @@ export default function App() {
       return;
     }
     setMapPick(nextPoint);
-    if (!selectedDevice) {
-      setIsAddDeviceOpen(true);
-    }
+    setIsAddDeviceOpen(true);
   }
 
   function handleMarkerPointerDown(deviceId: string, event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
-    selectDevice(deviceId, false);
+    if (selectedId !== deviceId) {
+      selectDevice(deviceId, false);
+      return;
+    }
     setDraggingId(deviceId);
     setDevices((current) => {
       if (originalPositions.current[deviceId]) return current;
@@ -751,6 +1087,18 @@ export default function App() {
 
   function handleMarkerPointerMove(event: MouseEvent<HTMLDivElement>) {
     if (!draggingId) return;
+    const map = mapInstanceRef.current;
+    const container = leafletMapRef.current;
+    if (map && container) {
+      const rect = container.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      // convert container pixel to lat/lng using Leaflet
+      const latlng = map.containerPointToLatLng(L.point(px, py));
+      setDevices((current) => current.map((device) => (device.id === draggingId ? { ...device, lat: latlng.lat, lng: latlng.lng } : device)));
+      return;
+    }
+    // fallback to global mapping if map not available
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
@@ -767,7 +1115,9 @@ export default function App() {
     setDraggingId(null);
     if (device) {
       setDirtyDevices((cur) => ({ ...cur, [device.id]: true }));
-      await saveDevicePosition(device.id);
+      // Do not auto-save on pointer up to avoid accidental moves being persisted.
+      // Require an explicit action (Save selected / Save all) to persist changes.
+      setNotice('Position changed — click Save to persist');
     }
   }
 
@@ -930,28 +1280,25 @@ export default function App() {
               </div>
               <div className="zoom-label">Zoom: {zoom}</div>
             </div>
-            <div className="map-viewport" onMouseDown={handleViewportMouseDown} onMouseMove={handleViewportMouseMove} onMouseUp={handleViewportMouseUp} onMouseLeave={handleViewportMouseUp} onClick={handleMapClick} onDoubleClick={handleMapDoubleClick} onContextMenu={handleMapContextMenu}>
-                <iframe
-                  title="Topology satellite map"
-                  src={mapView === 'satellite'
-                    ? `https://maps.google.com/maps?q=${mapCenter.lat},${mapCenter.lng}&z=${zoom}&t=k&output=embed`
-                    : `https://maps.google.com/maps?q=${mapCenter.lat},${mapCenter.lng}&z=${zoom}&t=m&output=embed`
-                  }
-                />
-                <svg className="link-layer" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <div className="map-viewport" onContextMenu={(e) => { e.preventDefault(); handleViewportContextMenu(e); }} onTouchStart={(e) => handleViewportTouchStart(e)}>
+              <div ref={leafletMapRef} className="leaflet-map" />
+              <svg className="link-layer" viewBox="0 0 100 100" preserveAspectRatio="none">
                 {devices.map((child) => {
                   const parent = devices.find((device) => device.id === child.parentId);
                   if (!parent) return null;
-                  return <Polyline key={`${parent.id}-${child.id}`} positions={[[parent.lat, parent.lng], [child.lat, child.lng]]} color="green" center={mapCenter} zoom={zoom} />;
+                  const childState = getDeviceOnuState(child);
+                  const up = child.type !== 'onu' || isOnuUp(childState);
+                  return <Polyline key={`${parent.id}-${child.id}`} positions={[[parent.lat, parent.lng], [child.lat, child.lng]]} color={up ? 'green' : 'red'} center={mapCenter} zoom={zoom} />;
                 })}
               </svg>
               {clusteredMarkers.map((cluster) => {
+                const markerStyle = { left: `${cluster.x}%`, top: `${cluster.y}%` };
                 if (cluster.devices.length > 1) {
                   return (
                     <button
                       key={`cluster-${cluster.devices.map((device) => device.id).join('-')}`}
                       className="map-cluster"
-                      style={{ left: `${cluster.x}%`, top: `${cluster.y}%` }}
+                      style={markerStyle}
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
@@ -974,6 +1321,10 @@ export default function App() {
                     onMouseDown={(event) => handleMarkerPointerDown(device.id, event)}
                     onClick={(event) => {
                       event.stopPropagation();
+                      if (selectedId === device.id && device.type === 'onu') {
+                        setSidebarView('map');
+                        return;
+                      }
                       selectDevice(device.id);
                     }}
                     type="button"
@@ -983,6 +1334,21 @@ export default function App() {
                       {device.type === 'splitter' && <GitBranch size={18} />}
                       {device.type === 'router' && <Router size={18} />}
                       {device.type === 'onu' && <Cable size={18} />}
+                      {selectedId === device.id && device.type === 'onu' && (
+                        <button
+                          type="button"
+                          className="marker-edit-button"
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSidebarView('map');
+                            selectDevice(device.id, false);
+                          }}
+                          title="Edit selected ONU"
+                        >
+                          <Edit3 size={12} />
+                        </button>
+                      )}
                     </div>
                     {showTooltip && (
                       <div className="marker-tooltip">
@@ -994,11 +1360,23 @@ export default function App() {
                   </button>
                 );
               })}
-              {mapPick && (
-                <div className="picked-point" style={{ left: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).x}%`, top: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).y}%` }}>
-                  <LocateFixed size={16} />
-                </div>
-              )}
+              {mapPick && (() => {
+                const point = mapReady ? getViewportPercent(mapPick.lat, mapPick.lng) : null;
+                const pickedStyle = point
+                  ? { left: `${point.x}%`, top: `${point.y}%` }
+                  : { left: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).x}%`, top: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).y}%` };
+                return (
+                  <div className="picked-point" style={pickedStyle}>
+                    <LocateFixed size={16} />
+                  </div>
+                );
+              })()}
+              <div className="map-pan-controls">
+                <button type="button" onClick={() => panMapBy((mapBBox(mapCenter, zoom).maxLat - mapBBox(mapCenter, zoom).minLat) * 0.24, 0)} title="Pan up"><ChevronUp size={16} /></button>
+                <button type="button" onClick={() => panMapBy(0, -(mapBBox(mapCenter, zoom).maxLng - mapBBox(mapCenter, zoom).minLng) * 0.24)} title="Pan left"><ChevronLeft size={16} /></button>
+                <button type="button" onClick={() => panMapBy(0, (mapBBox(mapCenter, zoom).maxLng - mapBBox(mapCenter, zoom).minLng) * 0.24)} title="Pan right"><ChevronRight size={16} /></button>
+                <button type="button" onClick={() => panMapBy(-(mapBBox(mapCenter, zoom).maxLat - mapBBox(mapCenter, zoom).minLat) * 0.24, 0)} title="Pan down"><ChevronDown size={16} /></button>
+              </div>
             </div>
           </div>
         </section>
