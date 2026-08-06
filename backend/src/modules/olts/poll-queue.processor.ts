@@ -27,12 +27,15 @@ export class PollQueueProcessor implements OnModuleInit, OnModuleDestroy {
     const { organizationId, oltId } = job.data as { organizationId: string; oltId: string };
     this.logger.log(`Processing poll job for OLT ${oltId} org ${organizationId}`);
     try {
-      await this.oltsService.sync(organizationId, oltId);
+      const result = await this.oltsService.sync(organizationId, oltId);
+      if (result && typeof result === 'object' && 'status' in result && (result as { status?: string }).status === 'in_progress') {
+        this.logger.warn(`Skipping poll job for OLT ${oltId}: another sync is already running.`);
+        return;
+      }
       this.logger.log(`Completed poll job for OLT ${oltId}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Poll job failed for OLT ${oltId}: ${msg}`);
-      throw err;
+      this.logger.warn(`Poll job skipped for OLT ${oltId}: ${msg}`);
     }
   }
 

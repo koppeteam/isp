@@ -22,9 +22,12 @@ import { runSshCommands, runSshConfigCommands, runSshConfigCommandsONUDetails } 
 import { Pon } from './pon.entity';
 import { parseOnuState } from 'src/parser/onuParser/parseOnuState'
 import { parseShowOnuInfo } from 'src/parser/onuParser/parseOnuInfo'
+import { buildFailedSyncResponse, buildInProgressSyncResponse, buildUnavailableSyncResponse, buildSyncLockKey, getSyncErrorMessage, isTransientSyncError } from './sync-response.util';
 
 @Injectable()
 export class OltsService {
+  private readonly syncLocks = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly config: ConfigService,
     @InjectRepository(Olt) private readonly olts: Repository<Olt>,
@@ -188,112 +191,144 @@ export class OltsService {
     const detail = await this.detail(organization.id, olt.id);
     try {
       const configCommand = await this.configCommands(organization.id, olt.id);
-      
-  
-     const rawONUState = configCommand.ConfigCommand?.["show onu state"] ?? null;
-     const rawONUInfo = configCommand.ConfigCommand?.["show onu info"] ?? null;
-     const onuInfo = parseShowOnuInfo(rawONUInfo)
-     const OnuState =  parseOnuState(rawONUState);
-     const onuDetails = await this.getONUDetails(organization.id, olt.id, onuInfo)
+      const rawONUState = configCommand.ConfigCommand?.['show onu state'] ?? '';
+      const rawONUInfo = configCommand.ConfigCommand?.['show onu info'] ?? '';
+      const onuInfo = rawONUInfo ? parseShowOnuInfo(rawONUInfo) : [];
+      const OnuState = rawONUState ? parseOnuState(rawONUState) : {};
+      const onuDetails = onuInfo.length ? await this.getONUDetails(organization.id, olt.id, onuInfo) : [];
 
-       return [{ ...detail, ...configCommand }, { OnuState, onuInfo, onuDetails }];
+      return [{ OnuState, onuInfo, onuDetails }];
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown config command error';
-      return [{ ...detail, ConfigCommand: { ONU_INFO: '', error: message } }];
+      return [{
+        error: message,
+      }];
     }
   }
 
-  async sync(organizationId: string, oltId: string): Promise<OltSyncResult> {
-    const credential = await this.activeCredential(organizationId, oltId);
-    if (!credential.olt) throw new NotFoundException('OLT not found');
-    if (credential.protocol !== OltAccessProtocol.Ssh) {
-      throw new BadRequestException('Live polling currently supports SSH credentials. Add an SSH credential for this OLT.');
+  async sync(organizationId: string, oltId: string): Promise<OltSyncResult | { status: string; code: string; message: string; organizationId: string; oltId: string }> {
+    const lockKey = buildSyncLockKey(organizationId, oltId);
+    const existing = this.syncLocks.get(lockKey);
+    if (existing) {
+      return buildInProgressSyncResponse(organizationId, oltId);
     }
 
-    const startedAt = new Date();
-    await this.recordEvent({
-      organizationId,
-      oltId,
-      type: OltEventType.PollStarted,
-      title: `OLT poll started`,
-      message: `Polling ${credential.olt.name} at ${credential.olt.managementIp}`,
-      happenedAt: startedAt.toISOString(),
-      context: { protocol: credential.protocol, username: credential.username },
-    });
+    const runSync = async () => {
+      const credential = await this.activeCredential(organizationId, oltId);
+      if (!credential.olt) throw new NotFoundException('OLT not found');
+      if (credential.protocol !== OltAccessProtocol.Ssh) {
+        throw new BadRequestException('Live polling currently supports SSH credentials. Add an SSH credential for this OLT.');
+      }
 
-    try {
-      const profile = this.connectionProfile(credential);
-      const commands = commandsForVendor(credential.olt.vendor, credential.olt.pollingProfile);
-      const commandOutputs = await runSshCommands(profile, commands);
-      const configCommandResult = await this.configCommands(organizationId, oltId);
-      const vlanCommands = discoverVlanDetailCommands(commandOutputs['show interface vlan'] ?? '');
-      const vlanOutputs = vlanCommands.length ? await runSshCommands(profile, vlanCommands) : {};
-      const combinedOutputs = { ...commandOutputs, ...vlanOutputs };
-      const oltMetadata = parseOltMetadataFromOutputs(combinedOutputs);
-      const discovered = parseOnusFromOutputs(combinedOutputs);
-      const parsedPons = parsePonsFromOutputs(combinedOutputs);
-      const vlanMetadata = parseVlanMetadataFromOutputs(vlanOutputs);
-      const structuredResponse = buildStructuredSyncResponse(combinedOutputs, discovered, parsedPons);
-
-      await this.olts.update(oltId, {
-        metadata: { ...(credential.olt.metadata ?? {}), ...oltMetadata, vlanMetadata, structuredResponse } as any,
-      });
-
-      const synced = await this.syncDiscoveredOnus(organizationId, oltId, discovered, startedAt);
-      const createdPons = await this.syncDiscoveredPons(organizationId, oltId, parsedPons);
-
-      await this.credentials.update(credential.id, {
-        status: OltCredentialStatus.Active,
-        lastAuthAt: new Date(),
-        lastAuthFailedAt: null as any,
-        lastError: null as any,
-      });
+      const startedAt = new Date();
       await this.recordEvent({
         organizationId,
         oltId,
-        type: OltEventType.CredentialAuthOk,
-        title: `OLT credential authenticated`,
-        message: `Credential ${credential.label} authenticated successfully.`,
-        happenedAt: new Date().toISOString(),
-        context: { username: credential.username },
-      });
-      await this.recordEvent({
-        organizationId,
-        oltId,
-        type: OltEventType.PollCompleted,
-        title: `OLT poll completed`,
-        message: `Discovered ${discovered.length} ONU records and synced ${synced.upserted} ONUs. Discovered ${createdPons} PONs.`,
-        happenedAt: new Date().toISOString(),
-        context: {
-          commands,
-          discovered: discovered.length,
-          parsedPons: parsedPons.length,
-          createdPons,
-          createdOnus: synced.createdOnus,
-          updatedOnus: synced.updatedOnus,
-          upserted: synced.upserted,
-        },
+        type: OltEventType.PollStarted,
+        title: `OLT poll started`,
+        message: `Polling ${credential.olt.name} at ${credential.olt.managementIp}`,
+        happenedAt: startedAt.toISOString(),
+        context: { protocol: credential.protocol, username: credential.username },
       });
 
-      return this.normalizeOltSyncResult(oltId, startedAt, commands, commandOutputs, { ...oltMetadata, commandConfig: configCommandResult }, structuredResponse, discovered, parsedPons, createdPons, synced.createdOnus, synced.updatedOnus);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown OLT polling error';
-      await this.credentials.update(credential.id, {
-        status: OltCredentialStatus.AuthFailed,
-        lastAuthFailedAt: new Date(),
-        lastError: message,
-      });
-      await this.recordEvent({
-        organizationId,
-        oltId,
-        type: OltEventType.CredentialAuthFailed,
-        title: `OLT poll failed`,
-        message,
-        happenedAt: new Date().toISOString(),
-        context: { username: credential.username },
-      });
-      throw new BadRequestException(message);
-    }
+      try {
+        const profile = this.connectionProfile(credential);
+        const commands = commandsForVendor(credential.olt.vendor, credential.olt.pollingProfile);
+        const commandOutputs = await runSshCommands(profile, commands);
+        const configCommandResult = await this.configCommands(organizationId, oltId);
+        const vlanCommands = discoverVlanDetailCommands(commandOutputs['show interface vlan'] ?? '');
+        const vlanOutputs = vlanCommands.length ? await runSshCommands(profile, vlanCommands) : {};
+        const combinedOutputs = { ...commandOutputs, ...vlanOutputs };
+        const oltMetadata = parseOltMetadataFromOutputs(combinedOutputs);
+        const discovered = parseOnusFromOutputs(combinedOutputs);
+        const parsedPons = parsePonsFromOutputs(combinedOutputs);
+        const vlanMetadata = parseVlanMetadataFromOutputs(vlanOutputs);
+        const structuredResponse = buildStructuredSyncResponse(combinedOutputs, discovered, parsedPons);
+
+        await this.olts.update(oltId, {
+          metadata: { ...(credential.olt.metadata ?? {}), ...oltMetadata, vlanMetadata, structuredResponse } as any,
+        });
+
+        const synced = await this.syncDiscoveredOnus(organizationId, oltId, discovered, startedAt);
+        const createdPons = await this.syncDiscoveredPons(organizationId, oltId, parsedPons);
+
+        await this.credentials.update(credential.id, {
+          status: OltCredentialStatus.Active,
+          lastAuthAt: new Date(),
+          lastAuthFailedAt: null as any,
+          lastError: null as any,
+        });
+        await this.recordEvent({
+          organizationId,
+          oltId,
+          type: OltEventType.CredentialAuthOk,
+          title: `OLT credential authenticated`,
+          message: `Credential ${credential.label} authenticated successfully.`,
+          happenedAt: new Date().toISOString(),
+          context: { username: credential.username },
+        });
+        await this.recordEvent({
+          organizationId,
+          oltId,
+          type: OltEventType.PollCompleted,
+          title: `OLT poll completed`,
+          message: `Discovered ${discovered.length} ONU records and synced ${synced.upserted} ONUs. Discovered ${createdPons} PONs.`,
+          happenedAt: new Date().toISOString(),
+          context: {
+            commands,
+            discovered: discovered.length,
+            parsedPons: parsedPons.length,
+            createdPons,
+            createdOnus: synced.createdOnus,
+            updatedOnus: synced.updatedOnus,
+            upserted: synced.upserted,
+          },
+        });
+
+        return this.normalizeOltSyncResult(oltId, startedAt, commands, commandOutputs, { ...oltMetadata, commandConfig: configCommandResult }, structuredResponse, discovered, parsedPons, createdPons, synced.createdOnus, synced.updatedOnus);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown OLT polling error';
+        if (isTransientSyncError(error)) {
+          await this.credentials.update(credential.id, {
+            status: OltCredentialStatus.AuthFailed,
+            lastAuthFailedAt: new Date(),
+            lastError: getSyncErrorMessage(error),
+          });
+          await this.recordEvent({
+            organizationId,
+            oltId,
+            type: OltEventType.CredentialAuthFailed,
+            title: `OLT poll unavailable`,
+            message: getSyncErrorMessage(error, 'OLT sync could not connect to the device.'),
+            happenedAt: new Date().toISOString(),
+            context: { username: credential.username, error: message },
+          });
+          throw new BadRequestException(buildUnavailableSyncResponse(organizationId, oltId, error).message);
+        }
+
+        await this.credentials.update(credential.id, {
+          status: OltCredentialStatus.AuthFailed,
+          lastAuthFailedAt: new Date(),
+          lastError: message,
+        });
+        await this.recordEvent({
+          organizationId,
+          oltId,
+          type: OltEventType.CredentialAuthFailed,
+          title: `OLT poll failed`,
+          message,
+          happenedAt: new Date().toISOString(),
+          context: { username: credential.username },
+        });
+        throw new BadRequestException(buildFailedSyncResponse(organizationId, oltId, message).message);
+      } finally {
+        this.syncLocks.delete(lockKey);
+      }
+    };
+
+    const syncPromise = runSync();
+    this.syncLocks.set(lockKey, syncPromise);
+    return syncPromise;
   }
 
   async addCredential(organizationId: string, oltId: string, dto: CreateOltCredentialDto) {

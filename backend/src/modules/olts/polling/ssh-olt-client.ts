@@ -36,9 +36,30 @@ type OnuInfo = {
 
 
 
+const DEFAULT_PROMPT_TIMEOUT_MS = 30_000;
 const DEFAULT_CONFIG_COMMAND_TIMEOUT_MS = 4_000;
+const SSH_RETRY_DELAY_MS = 1_500;
+const MAX_SSH_ATTEMPTS = 2;
 const CONFIG_COMMAND_BATCH_SIZE = 20;
 const CONFIG_COMMAND_FILE = 'ShowCommands.txt';
+
+function normalizeShellOutput(output: string) {
+  return output.replace(/\x1B\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
+}
+
+async function retrySshOperation<T>(operation: () => Promise<T>, attempts = MAX_SSH_ATTEMPTS): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt >= attempts) break;
+      await new Promise((resolve) => setTimeout(resolve, SSH_RETRY_DELAY_MS));
+    }
+  }
+  throw lastError;
+}
 
 function parseOpticalInfo(output: string) {
   const result: Record<string, string | number> = {};
@@ -106,7 +127,7 @@ export function loadConfigCommandList(): string[] {
     .filter((line) => line && !line.startsWith('#') && line.startsWith('show'))
     .map((line) => line.replace(/\s+/g, ' '));
 
-  const essentialCommands = ['show onu info', 'show onu information', 'show interface vlan', 'show running-config', 'show vlan all'];
+  const essentialCommands = ['show onu info', 'show onu state', 'show onu information', 'show interface vlan', 'show running-config', 'show vlan all'];
   return [...new Set([...essentialCommands, ...commands])];
 }
 
@@ -123,23 +144,23 @@ export async function runSshCommands(
   }
 
   if (profile.enablePassword) {
-    return runSshCommandsShell(Client, profile, commands);
+    return retrySshOperation(() => runSshCommandsShell(Client, profile, commands));
   }
 
-  const client = await connect(Client, profile);
- const outputs: any= {};
+  return retrySshOperation(async () => {
+    const client = await connect(Client, profile);
+    const outputs: any = {};
 
-  try {
-    for (const command of commands) {
-      outputs[command] = await execCommand(client, command);
+    try {
+      for (const command of commands) {
+        outputs[command] = await execCommand(client, command);
+      }
+    } finally {
+      client.end();
     }
-    // console.log( parseOnuState(outputs["show onu state"]))
-    
-  } finally {
-    client.end();
-  }
-  
-  return outputs;
+
+    return outputs;
+  });
 }
 
 export async function runSshConfigCommands(profile: OltConnectionProfile) {
@@ -152,45 +173,47 @@ export async function runSshConfigCommands(profile: OltConnectionProfile) {
   }
 
   const commands = loadConfigCommandList();
-  const client = await connect(Client, profile);
-  try {
-    const stream = await openShell(client);
+  return retrySshOperation(async () => {
+    const client = await connect(Client, profile);
     try {
-      await waitForPattern(stream, /[#>]\s*$/);
-      if (profile.enablePassword) {
-        await sendLine(stream, 'enable');
-        await waitForPattern(stream, /[Pp]assword:\s*$/);
-        await sendLine(stream, profile.enablePassword);
+      const stream = await openShell(client);
+      try {
         await waitForPattern(stream, /[#>]\s*$/);
-      }
-      await sendLine(stream, 'terminal length 0');
-      await waitForPattern(stream, /[#>]\s*$/);
-      await sendLine(stream, 'configure terminal');
-      await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
+        if (profile.enablePassword) {
+          await sendLine(stream, 'enable');
+          await waitForPattern(stream, /[Pp]assword:\s*$/);
+          await sendLine(stream, profile.enablePassword);
+          await waitForPattern(stream, /[#>]\s*$/);
+        }
+        await sendLine(stream, 'terminal length 0');
+        await waitForPattern(stream, /[#>]\s*$/);
+        await sendLine(stream, 'configure terminal');
+        await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
 
-      const results: any = {};
-      const batches = [] as string[][];
-      for (let index = 0; index < commands.length; index += CONFIG_COMMAND_BATCH_SIZE) {
-        batches.push(commands.slice(index, index + CONFIG_COMMAND_BATCH_SIZE));
-      }
+        const results: any = {};
+        const batches = [] as string[][];
+        for (let index = 0; index < commands.length; index += CONFIG_COMMAND_BATCH_SIZE) {
+          batches.push(commands.slice(index, index + CONFIG_COMMAND_BATCH_SIZE));
+        }
 
-      for (const batch of batches) {
-        for (const command of batch) {
-          try {
-            results[command] = await execShellCommand(stream, command, `__CONFIG_COMMAND_END_${Date.now()}_${Math.random().toString(36).slice(2)}__`, DEFAULT_CONFIG_COMMAND_TIMEOUT_MS);
-          } catch (error) {
-            results[command] = `ERROR: ${error instanceof Error ? error.message : String(error)}`;
+        for (const batch of batches) {
+          for (const command of batch) {
+            try {
+              results[command] = await execShellCommand(stream, command, `__CONFIG_COMMAND_END_${Date.now()}_${Math.random().toString(36).slice(2)}__`, DEFAULT_CONFIG_COMMAND_TIMEOUT_MS);
+            } catch (error) {
+              results[command] = `ERROR: ${error instanceof Error ? error.message : String(error)}`;
+            }
           }
         }
-      }
 
-      return { ConfigCommand: results };
+        return { ConfigCommand: results };
+      } finally {
+        stream.end('end\nexit\n');
+      }
     } finally {
-      stream.end('end\nexit\n');
+      client.end();
     }
-  } finally {
-    client.end();
-  }
+  });
 }
 
 
@@ -203,77 +226,68 @@ export async function runSshConfigCommandsONUDetails(profile: OltConnectionProfi
     throw new Error('Missing SSH client dependency. Run npm install in backend so the ssh2 package is available.');
   }
 
-  const client = await connect(Client, profile);
-  try {
-    const stream = await openShell(client);
+  return retrySshOperation(async () => {
+    const client = await connect(Client, profile);
     try {
-      await waitForPattern(stream, /[#>]\s*$/);
-      if (profile.enablePassword) {
-        await sendLine(stream, 'enable');
-        await waitForPattern(stream, /[Pp]assword:\s*$/);
-        await sendLine(stream, profile.enablePassword);
+      const stream = await openShell(client);
+      try {
         await waitForPattern(stream, /[#>]\s*$/);
+        if (profile.enablePassword) {
+          await sendLine(stream, 'enable');
+          await waitForPattern(stream, /[Pp]assword:\s*$/);
+          await sendLine(stream, profile.enablePassword);
+          await waitForPattern(stream, /[#>]\s*$/);
+        }
+        await sendLine(stream, 'terminal length 0');
+        await waitForPattern(stream, /[#>]\s*$/);
+        await sendLine(stream, 'configure terminal');
+        await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
+
+        const grouped = new Map<string, OnuInfo[]>();
+        for (const onu of onuInfo) {
+          const key = `${onu.slot}/${onu.pon}`;
+          if (!grouped.has(key)) {
+            grouped.set(key, []);
+          }
+          grouped.get(key)!.push(onu);
+        }
+
+        const results = [];
+        for (const [, onus] of grouped) {
+          const { slot, pon } = onus[0];
+
+          await sendLine(stream, `interface gpon ${slot}/${pon}`);
+          await waitForPattern(stream, /\(config-pon.*\)#\s*$/);
+
+          for (const onu of onus) {
+            await sendLine(stream, `show onu ${onu.onu} optical_info`);
+            const opticalInfo = await waitForPattern(stream, /\(config-pon.*\)#\s*$/);
+
+            await sendLine(stream, `show onu ${onu.onu} distance`);
+            const distance = await waitForPattern(stream, /\(config-pon.*\)#\s*$/);
+
+            results.push({
+              onuIndex: onu.onuIndex,
+              slot,
+              pon,
+              onu: onu.onu,
+              opticalInfo: parseOpticalInfo(opticalInfo),
+              distance: parseOnuDistance(distance),
+            });
+          }
+
+          await sendLine(stream, 'exit');
+          await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
+        }
+
+        return results;
+      } finally {
+        stream.end('end\nexit\n');
       }
-      await sendLine(stream, 'terminal length 0');
-      await waitForPattern(stream, /[#>]\s*$/);
-      await sendLine(stream, 'configure terminal');
-      await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
-const grouped = new Map<string, OnuInfo[]>();
-
-for (const onu of onuInfo) {
-  const key = `${onu.slot}/${onu.pon}`;
-
-  if (!grouped.has(key)) {
-    grouped.set(key, []);
-  }
-
-  grouped.get(key)!.push(onu);
-}
-
-     const results = [];
-
-for (const [, onus] of grouped) {
-  const { slot, pon } = onus[0];
-
-  // Enter GPON interface once
-  await sendLine(stream, `interface gpon ${slot}/${pon}`);
-  await waitForPattern(stream, /\(config-pon.*\)#\s*$/);
-
-  for (const onu of onus) {
-  await sendLine(stream, `show onu ${onu.onu} optical_info`);
-  const opticalInfo = await waitForPattern(
-    stream,
-    /\(config-pon.*\)#\s*$/
-  );
-
-  await sendLine(stream, `show onu ${onu.onu} distance`);
-  const distance = await waitForPattern(
-    stream,
-    /\(config-pon.*\)#\s*$/
-  );
-
-  results.push({
-    onuIndex: onu.onuIndex,
-    slot,
-    pon,
-    onu: onu.onu,
-    opticalInfo : parseOpticalInfo(opticalInfo) ,
-    distance: parseOnuDistance(distance),
-  });
-}
-
-  // Exit interface
-  await sendLine(stream, "exit");
-  await waitForPattern(stream, /\(config[^\)]*\)#\s*$|#\s*$/);
-}
-
-return results;
     } finally {
-      stream.end('end\nexit\n');
+      client.end();
     }
-  } finally {
-    client.end();
-  }
+  });
 }
 async function runSshCommandsShell(Client: SshClientConstructor, profile: OltConnectionProfile, commands: string[]) {
   const client = await connect(Client, profile);
@@ -316,7 +330,7 @@ function openShell(client: SshClient) {
   });
 }
 
-function waitForPattern(stream: SshExecStream, pattern: RegExp, timeout = 15000) {
+function waitForPattern(stream: SshExecStream, pattern: RegExp, timeout = DEFAULT_PROMPT_TIMEOUT_MS) {
   return new Promise<string>((resolve, reject) => {
     let buffer = '';
     const timer = setTimeout(() => {
@@ -326,7 +340,8 @@ function waitForPattern(stream: SshExecStream, pattern: RegExp, timeout = 15000)
 
     const onData = (data: Buffer) => {
       buffer += data.toString('utf8');
-      if (pattern.test(buffer)) {
+      const normalized = normalizeShellOutput(buffer);
+      if (pattern.test(normalized)) {
         clearTimeout(timer);
         stream.off('data', onData);
         resolve(buffer);

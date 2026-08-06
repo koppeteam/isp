@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -37,6 +37,9 @@ export class OltsController {
   }
 
   @Get('bootstrap/sync')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+  @Header('Pragma', 'no-cache')
+  @Header('Expires', '0')
   // Dev-only unguarded endpoint to perform a live sync using env OLT credentials
   bootstrapSync() {
     return this.olts.bootstrapSync();
@@ -72,8 +75,19 @@ export class OltsController {
   @Post(':oltId/sync')
   @UseGuards(JwtAuthGuard)
   @Roles(UserRole.Owner, UserRole.Admin, UserRole.Noc)
-  sync(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string) {
-    return this.olts.sync(user.organizationId, oltId);
+  async sync(@CurrentUser() user: RequestUser, @Param('oltId') oltId: string) {
+    try {
+      return await this.olts.sync(user.organizationId, oltId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        status: 'error',
+        code: 'OLT_SYNC_FAILED',
+        message,
+        organizationId: user.organizationId,
+        oltId,
+      };
+    }
   }
 
   @Get(':oltId/configCommands')

@@ -4,11 +4,13 @@ import { Splitter } from '../fiber/splitter.entity';
 import { CpeDevice } from './cpe-device.entity';
 import { Customer } from './customer.entity';
 import { Onu } from './onu.entity';
+import { OnuSyncSnapshot } from './onu-sync-snapshot.entity';
 import { OnusController } from './onus.controller';
 import { OnusService } from './onus.service';
+import { TopologyDevice } from './topology-device.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Onu, Customer, CpeDevice, Splitter])],
+  imports: [TypeOrmModule.forFeature([Onu, Customer, CpeDevice, Splitter, TopologyDevice, OnuSyncSnapshot])],
   controllers: [OnusController],
   providers: [OnusService],
   exports: [TypeOrmModule, OnusService],

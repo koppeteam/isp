@@ -20,6 +20,7 @@ import { OnusModule } from './modules/onus/onus.module';
 import { ProvisioningModule } from './modules/provisioning/provisioning.module';
 import { RadiusModule } from './modules/radius/radius.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
+import { GeoModule } from './modules/geo/geo.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 
 @Module({
@@ -72,6 +73,7 @@ import { TelemetryModule } from './modules/telemetry/telemetry.module';
     FiberModule,
     RadiusModule,
     RealtimeModule,
+    GeoModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

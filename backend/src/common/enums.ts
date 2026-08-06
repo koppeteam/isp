@@ -82,3 +82,10 @@ export enum CpeDeviceType {
   Switch = 'switch',
   Other = 'other',
 }
+
+export enum TopologyDeviceType {
+  Olt = 'olt',
+  Splitter = 'splitter',
+  Router = 'router',
+  Onu = 'onu',
+}

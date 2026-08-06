@@ -3,16 +3,30 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { config as loadEnv } from 'dotenv';
 import { AppModule } from './app.module';
+import { initializeDevOrganizationId } from './common/dev-org';
+import dataSource from './database/data-source';
+
+loadEnv();
 
 async function bootstrap() {
+  if (!dataSource.isInitialized) {
+    await dataSource.initialize();
+  }
+
+  const initialOrgSlug = process.env.INITIAL_ORG_SLUG;
+  if (initialOrgSlug) {
+    await initializeDevOrganizationId(dataSource, initialOrgSlug);
+  }
+
   const app = await NestFactory.create(AppModule);
-  const config = app.get(ConfigService);
-  const apiPrefix = config.getOrThrow<string>('app.apiPrefix');
+  const configService = app.get(ConfigService);
+  const apiPrefix = configService.getOrThrow<string>('app.apiPrefix');
 
   app.use(helmet());
   app.enableCors({
-    origin: config.get<string[]>('app.corsOrigins'),
+    origin: configService.get<string[]>('app.corsOrigins'),
     credentials: true,
   });
   app.setGlobalPrefix(apiPrefix);
@@ -32,7 +46,7 @@ async function bootstrap() {
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, documentConfig));
 
-  await app.listen(config.getOrThrow<number>('app.port'));
+  await app.listen(configService.getOrThrow<number>('app.port'));
 }
 
 void bootstrap();

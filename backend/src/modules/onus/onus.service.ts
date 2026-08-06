@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CpeDeviceType, OnuOperationalStatus } from '../../common/enums';
+import { CpeDeviceType, OnuOperationalStatus, TopologyDeviceType } from '../../common/enums';
 import { Splitter } from '../fiber/splitter.entity';
 import { CpeDevice } from './cpe-device.entity';
 import { Customer } from './customer.entity';
@@ -9,7 +9,10 @@ import { CreateCpeDeviceDto } from './dto/create-cpe-device.dto';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { CreateCrmConnectionDto } from './dto/create-crm-connection.dto';
 import { CreateOnuDto } from './dto/create-onu.dto';
+import { CreateTopologyDeviceDto, UpdateTopologyDeviceDto } from './dto/topology-device.dto';
 import { Onu } from './onu.entity';
+import { OnuSyncSnapshot } from './onu-sync-snapshot.entity';
+import { TopologyDevice } from './topology-device.entity';
 
 @Injectable()
 export class OnusService {
@@ -18,6 +21,8 @@ export class OnusService {
     @InjectRepository(Customer) private readonly customers: Repository<Customer>,
     @InjectRepository(CpeDevice) private readonly devices: Repository<CpeDevice>,
     @InjectRepository(Splitter) private readonly splitters: Repository<Splitter>,
+    @InjectRepository(TopologyDevice) private readonly topologyDevices: Repository<TopologyDevice>,
+    @InjectRepository(OnuSyncSnapshot) private readonly onuSyncSnapshots: Repository<OnuSyncSnapshot>,
   ) {}
 
   list(organizationId: string, status?: OnuOperationalStatus) {
@@ -33,8 +38,122 @@ export class OnusService {
     return this.onus.save(this.onus.create({ organizationId, ...dto }));
   }
 
-  createCustomer(organizationId: string, dto: CreateCustomerDto) {
+  async createCustomer(organizationId: string, dto: CreateCustomerDto) {
+    const existing = await this.customers.findOne({ where: { organizationId, accountNo: dto.accountNo } });
+    if (existing) {
+      return existing;
+    }
     return this.customers.save(this.customers.create({ organizationId, ...dto }));
+  }
+
+  async linkCustomerToSerial(organizationId: string, customerId: string, serialNumber: string) {
+    const customer = await this.requireCustomer(organizationId, customerId);
+    const [onu, topologyDevice] = await Promise.all([
+      this.onus.findOne({ where: { organizationId, serialNumber } }),
+      this.topologyDevices.findOne({ where: { organizationId, serialNumber } }),
+    ]);
+
+    if (onu) {
+      onu.customerId = customer.id;
+      await this.onus.save(onu);
+    }
+    if (topologyDevice) {
+      topologyDevice.customerId = customer.id;
+      await this.topologyDevices.save(topologyDevice);
+    }
+
+    return { customer, onu, topologyDevice };
+  }
+
+  listTopologyDevices(organizationId: string) {
+    return this.topologyDevices.find({
+      where: { organizationId },
+      relations: { customer: true, parent: true },
+      order: { type: 'ASC', name: 'ASC' },
+    });
+  }
+
+  async createTopologyDevice(organizationId: string, dto: CreateTopologyDeviceDto) {
+    await this.validateTopologyReferences(organizationId, dto.parentId ?? undefined, dto.customerId ?? undefined);
+    return this.topologyDevices.save(
+      this.topologyDevices.create({
+        organizationId,
+        type: dto.type,
+        name: dto.name,
+        parentId: dto.parentId ?? undefined,
+        customerId: dto.customerId ?? undefined,
+        serialNumber: dto.serialNumber ?? undefined,
+        model: dto.model,
+        latitude: String(dto.latitude),
+        longitude: String(dto.longitude),
+        metadata: dto.metadata ?? {},
+      }),
+    );
+  }
+
+  async updateTopologyDevice(organizationId: string, id: string, dto: UpdateTopologyDeviceDto) {
+    const device = await this.requireTopologyDevice(organizationId, id);
+    if (dto.parentId === id) throw new BadRequestException('Device cannot be its own parent');
+    await this.validateTopologyReferences(organizationId, dto.parentId ?? undefined, dto.customerId ?? undefined);
+
+    if (dto.type !== undefined) device.type = dto.type;
+    if (dto.name !== undefined) device.name = dto.name;
+    if (Object.prototype.hasOwnProperty.call(dto, 'parentId')) device.parentId = dto.parentId ?? undefined;
+    if (Object.prototype.hasOwnProperty.call(dto, 'customerId')) device.customerId = dto.customerId ?? undefined;
+    if (Object.prototype.hasOwnProperty.call(dto, 'serialNumber')) device.serialNumber = dto.serialNumber ?? undefined;
+    if (dto.model !== undefined) device.model = dto.model;
+    if (dto.latitude !== undefined) device.latitude = String(dto.latitude);
+    if (dto.longitude !== undefined) device.longitude = String(dto.longitude);
+    if (dto.metadata !== undefined) device.metadata = dto.metadata;
+    return this.topologyDevices.save(device);
+  }
+
+  async removeTopologyDevice(organizationId: string, id: string) {
+    const device = await this.requireTopologyDevice(organizationId, id);
+    await this.topologyDevices.update({ organizationId, parentId: id }, { parentId: null as unknown as string });
+    await this.topologyDevices.softRemove(device);
+    return { removed: true };
+  }
+
+  async syncOnuTopology(organizationId: string, response: unknown) {
+    const payload = this.normalizeSyncResponse(response);
+    await this.saveOnuSyncSnapshot(organizationId, payload);
+
+    const states = payload.OnuState ?? {};
+    const details = new Map((payload.onuDetails ?? []).map((detail) => [String(detail.onuIndex), detail]));
+    const existingOnus = await this.topologyDevices.find({ where: { organizationId, type: TopologyDeviceType.Onu } });
+    const existingBySerial = new Map(existingOnus.filter((device) => device.serialNumber).map((device) => [device.serialNumber as string, device]));
+    const saved: TopologyDevice[] = [];
+
+    for (const [index, info] of (payload.onuInfo ?? []).entries()) {
+      const onuIndex = String(info.onuIndex ?? '');
+      const serialNumber = String(info.serialNumber ?? '');
+      if (!onuIndex || !serialNumber) continue;
+
+      const current = existingBySerial.get(serialNumber);
+      const state = states[onuIndex];
+      const detail = details.get(onuIndex);
+      const device = current ?? this.topologyDevices.create({
+        organizationId,
+        type: TopologyDeviceType.Onu,
+        name: onuIndex,
+        latitude: String(12.992 + index * 0.018),
+        longitude: String(77.636 + index * 0.026),
+      });
+
+      device.name = onuIndex;
+      device.serialNumber = serialNumber;
+      device.model = typeof info.model === 'string' ? info.model : device.model;
+      device.metadata = { ...device.metadata, onuInfo: info, onuState: state, onuDetails: detail };
+      saved.push(await this.topologyDevices.save(device));
+    }
+
+    return { synced: saved.length, devices: await this.listTopologyDevices(organizationId) };
+  }
+
+  async onuDetails(organizationId: string) {
+    const snapshot = await this.onuSyncSnapshots.findOne({ where: { organizationId }, order: { updatedAt: 'DESC' } });
+    return snapshot?.response ?? [];
   }
 
   customersOnMap(organizationId: string) {
@@ -171,5 +290,53 @@ export class OnusService {
     const splitter = await this.splitters.findOne({ where: { id, organizationId } });
     if (!splitter) throw new NotFoundException('Splitter not found');
     return splitter;
+  }
+
+  private async requireTopologyDevice(organizationId: string, id: string) {
+    const device = await this.topologyDevices.findOne({ where: { id, organizationId } });
+    if (!device) throw new NotFoundException('Topology device not found');
+    return device;
+  }
+
+  private async validateTopologyReferences(organizationId: string, parentId?: string, customerId?: string) {
+    if (parentId) await this.requireTopologyDevice(organizationId, parentId);
+    if (customerId) await this.requireCustomer(organizationId, customerId);
+  }
+
+  private normalizeSyncResponse(response: unknown) {
+    if (response === null || response === undefined) {
+      throw new BadRequestException('ONU sync response is empty; last DB value was not changed');
+    }
+    if (typeof response === 'object' && !Array.isArray(response) && 'error' in response) {
+      throw new BadRequestException('ONU sync response contains error; last DB value was not changed');
+    }
+    if (!Array.isArray(response) || !response[0] || typeof response[0] !== 'object') {
+      throw new BadRequestException('Invalid ONU sync response; last DB value was not changed');
+    }
+
+    const payload = response[0] as {
+      OnuState?: Record<string, Record<string, unknown>>;
+      onuInfo?: Array<Record<string, unknown>>;
+      onuDetails?: Array<Record<string, unknown>>;
+    };
+    if (!payload.OnuState || !Array.isArray(payload.onuInfo) || !Array.isArray(payload.onuDetails)) {
+      throw new BadRequestException('ONU sync response missing OnuState, onuInfo, or onuDetails; last DB value was not changed');
+    }
+    return payload;
+  }
+
+  private async saveOnuSyncSnapshot(
+    organizationId: string,
+    payload: {
+      OnuState?: Record<string, Record<string, unknown>>;
+      onuInfo?: Array<Record<string, unknown>>;
+      onuDetails?: Array<Record<string, unknown>>;
+    },
+  ) {
+    const response = [payload];
+    const existing = await this.onuSyncSnapshots.findOne({ where: { organizationId } });
+    const snapshot = existing ?? this.onuSyncSnapshots.create({ organizationId, response });
+    snapshot.response = response;
+    await this.onuSyncSnapshots.save(snapshot);
   }
 }

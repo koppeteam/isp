@@ -10,6 +10,8 @@ import { Pon } from '../modules/olts/pon.entity';
 import { CpeDevice } from '../modules/onus/cpe-device.entity';
 import { Customer } from '../modules/onus/customer.entity';
 import { Onu } from '../modules/onus/onu.entity';
+import { OnuSyncSnapshot } from '../modules/onus/onu-sync-snapshot.entity';
+import { TopologyDevice } from '../modules/onus/topology-device.entity';
 import { Organization } from '../modules/organizations/organization.entity';
 import { RadiusSession } from '../modules/radius/radius-session.entity';
 import { OnuHistory } from '../modules/telemetry/onu-history.entity';
@@ -26,6 +28,8 @@ export const entities = [
   Pon,
   Customer,
   Onu,
+  OnuSyncSnapshot,
+  TopologyDevice,
   CpeDevice,
   OnuHistory,
   RxHistory,
