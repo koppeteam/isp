@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Onu } from '../onus/onu.entity';
+import { OnuSyncSnapshot } from '../onus/onu-sync-snapshot.entity';
 import { Organization } from '../organizations/organization.entity';
 import { AgentAuthGuard } from '../telemetry/agent-auth.guard';
 import { OnuHistory } from '../telemetry/onu-history.entity';
@@ -19,7 +20,7 @@ import { Pon } from './pon.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Olt, Pon, OltCredential, OltUser, OltEvent, Onu, OnuHistory, RxHistory, Organization]),
+    TypeOrmModule.forFeature([Olt, Pon, OltCredential, OltUser, OltEvent, Onu, OnuHistory, RxHistory, Organization, OnuSyncSnapshot]),
     BullModule.registerQueue({ name: 'olt-poll' }),
   ],
   controllers: [OltsController],

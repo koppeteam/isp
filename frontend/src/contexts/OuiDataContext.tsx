@@ -76,6 +76,7 @@ export type Device = {
 
 type OuiDataContextValue = {
   bootstrapData: SyncResponse;
+  setBootstrapData: Dispatch<SetStateAction<SyncResponse>>;
   onuStates: Record<string, OnuState>;
   onuInfo: OnuInfo[];
   onuDetails: OnuDetails[];
@@ -112,7 +113,7 @@ function findOnuStateForDevice(device: Device, payload?: SyncResponse[0]): OnuSt
   return Object.values(payload.OnuState ?? {}).find((state) => state.serialNumber === device.serialNumber);
 }
 
-function mergeBootstrapMetadata(device: Device, payload?: SyncResponse[0]): Device {
+export function mergeBootstrapMetadata(device: Device, payload?: SyncResponse[0]): Device {
   if (!payload) return device;
   const state = findOnuStateForDevice(device, payload);
   const info = payload.onuInfo?.find((onu) => onu.serialNumber === device.serialNumber || onu.onuIndex === device.name);
@@ -128,7 +129,7 @@ function mergeBootstrapMetadata(device: Device, payload?: SyncResponse[0]): Devi
   };
 }
 
-function bootstrapOnuToDevice(onu: OnuInfo, index: number, payload?: SyncResponse[0]): Device {
+export function bootstrapOnuToDevice(onu: OnuInfo, index: number, payload?: SyncResponse[0]): Device {
   const state = payload?.OnuState?.[onu.onuIndex];
   const detail = payload?.onuDetails?.find((item) => String(item.onuIndex) === String(onu.onuIndex));
   return {
@@ -146,7 +147,7 @@ function bootstrapOnuToDevice(onu: OnuInfo, index: number, payload?: SyncRespons
   };
 }
 
-function isValidSyncPayloadRow(value: unknown): value is SyncResponse[0] {
+export function isValidSyncPayloadRow(value: unknown): value is SyncResponse[0] {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -182,7 +183,12 @@ export function OuiDataProvider({ children }: { children: ReactNode }) {
         api.users(),
       ]);
 
-      const payload = Array.isArray(bootstrapRows) ? bootstrapRows : [];
+      let payload = Array.isArray(bootstrapRows) ? bootstrapRows : [];
+      const hasUsableBootstrapPayload = payload.some((row) => isValidSyncPayloadRow(row));
+      if (!hasUsableBootstrapPayload) {
+        const lastSuccessfulRows = await api.fetchLastSuccessful();
+        payload = Array.isArray(lastSuccessfulRows) ? lastSuccessfulRows : [];
+      }
       const bootPayload = payload[0] as SyncResponse[0] | undefined;
       if (bootPayload && isValidSyncPayloadRow(bootPayload)) {
         setBootstrapData(payload as SyncResponse);
@@ -197,13 +203,19 @@ export function OuiDataProvider({ children }: { children: ReactNode }) {
         const baseDevices = topology.length ? topology : currentDevices;
         const devicesWithMetadata = baseDevices.map((device) => mergeBootstrapMetadata(device, bootPayload));
 
-        const knownOnuSerials = new Set(
-          devicesWithMetadata.filter((device) => device.type === 'onu' && device.serialNumber).map((device) => device.serialNumber!) ,
-        );
+        const knownOnuKeys = new Set<string>();
+        devicesWithMetadata
+          .filter((device) => device.type === 'onu')
+          .forEach((device) => {
+            if (device.serialNumber) knownOnuKeys.add(`serial:${device.serialNumber}`);
+            if (device.name) knownOnuKeys.add(`name:${device.name}`);
+          });
 
-        const newBootstrapOnus = bootstrapOnus.filter(
-          (bootstrapOnu) => bootstrapOnu.serialNumber && !knownOnuSerials.has(bootstrapOnu.serialNumber),
-        );
+        const newBootstrapOnus = bootstrapOnus.filter((bootstrapOnu) => {
+          const serialKey = bootstrapOnu.serialNumber ? `serial:${bootstrapOnu.serialNumber}` : undefined;
+          const nameKey = bootstrapOnu.name ? `name:${bootstrapOnu.name}` : undefined;
+          return !(serialKey && knownOnuKeys.has(serialKey)) && !(nameKey && knownOnuKeys.has(nameKey));
+        });
 
         const orderedDevices = [
           ...devicesWithMetadata.filter((device) => device.type !== 'onu'),
@@ -229,6 +241,7 @@ export function OuiDataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OuiDataContextValue>(
     () => ({
       bootstrapData,
+      setBootstrapData,
       onuStates,
       onuInfo,
       onuDetails,

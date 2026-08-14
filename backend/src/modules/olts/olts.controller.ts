@@ -45,6 +45,16 @@ export class OltsController {
     return this.olts.bootstrapSync();
   }
 
+  @Get('bootstrap/fetchLastSuccessful')
+  async fetchLastSuccessful(@CurrentUser() user: RequestUser | undefined) {
+    const orgId = user?.organizationId ?? (await this.olts.bootstrapDetails())[0].olt.organizationId;
+    const olt = (await this.olts.details(orgId))[0]?.olt;
+    if (!olt?.id) {
+      return [];
+    }
+    return this.olts.fetchLastSuccessful(orgId, olt.id);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
   @Roles(UserRole.Owner, UserRole.Admin, UserRole.Noc)

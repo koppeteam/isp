@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Cable, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Edit3, GitBranch, Link2, LocateFixed, MapPin, Network, Plus, RefreshCw, Router, Save, Table2, Trash2, UserRound } from 'lucide-react';
 import { api } from './lib/api';
-import { useOuiData, type Device, type DeviceType, type OnuDetails, type OnuInfo, type OnuState } from './contexts/OuiDataContext';
+import { bootstrapOnuToDevice, isValidSyncPayloadRow, mergeBootstrapMetadata, useOuiData, type Device, type DeviceType, type OnuDetails, type OnuInfo, type OnuState } from './contexts/OuiDataContext';
 import type { TopologyDevice as ApiTopologyDevice } from './lib/api';
 
 type SidebarView = 'map' | 'onu' | 'user' | 'link';
@@ -58,7 +58,7 @@ function getTileLayerConfig(view: 'satellite' | 'light') {
 }
 
 export default function App() {
-  const { bootstrapData, onuStates, onuInfo, onuDetails, users, setUsers, devices, setDevices, loading, refreshBootstrap } = useOuiData();
+  const { bootstrapData, setBootstrapData, onuStates, onuInfo, onuDetails, users, setUsers, devices, setDevices, loading, refreshBootstrap } = useOuiData();
   const [selectedId, setSelectedId] = useState<string>();
   const [sidebarView, setSidebarView] = useState<SidebarView>('map');
   const [mapPick, setMapPick] = useState<{ lat: number; lng: number }>();
@@ -139,15 +139,71 @@ export default function App() {
   const selectedUser = users.find((user) => user.id === selectedDevice?.customerId || user.serialNumber === selectedDevice?.serialNumber);
   const selectedState = getDeviceOnuState(selectedDevice);
 
+  function hasAccurateLocation(device: Device) {
+    return Number.isFinite(device.lat) && Number.isFinite(device.lng) && Math.abs(device.lat) > 1e-5 && Math.abs(device.lng) > 1e-5;
+  }
+
+  function centerMapOnLatLng(lat: number, lng: number) {
+    setMapCenter({ lat, lng });
+    const map = mapInstanceRef.current;
+    if (map) {
+      map.setView([lat, lng], map.getZoom(), { animate: true });
+    }
+  }
+
+  function getFallbackPointNearCenter() {
+    const map = mapInstanceRef.current;
+    if (!map) {
+      return { lat: mapCenter.lat, lng: mapCenter.lng };
+    }
+
+    const centerContainer = map.latLngToContainerPoint([mapCenter.lat, mapCenter.lng]);
+    const occupied = devices
+      .filter((device) => !(selectedId === device.id && device.type === 'onu' && !hasAccurateLocation(device)))
+      .map((device) => map.latLngToContainerPoint([device.lat, device.lng]));
+    const minDistance = 44;
+    if (!occupied.some((point) => point.distanceTo(centerContainer) < minDistance)) {
+      return { lat: mapCenter.lat, lng: mapCenter.lng };
+    }
+
+    const angles = [0, 45, 90, 135, 180, 225, 270, 315];
+    const radii = [40, 60, 80, 100, 120];
+    const size = map.getSize();
+    for (const radius of radii) {
+      for (const angle of angles) {
+        const radians = (angle * Math.PI) / 180;
+        const candidate = L.point(
+          centerContainer.x + Math.cos(radians) * radius,
+          centerContainer.y + Math.sin(radians) * radius,
+        );
+        if (candidate.x < 0 || candidate.y < 0 || candidate.x > size.x || candidate.y > size.y) continue;
+        if (!occupied.some((point) => point.distanceTo(candidate) < minDistance)) {
+          const latlng = map.containerPointToLatLng(candidate);
+          return { lat: latlng.lat, lng: latlng.lng };
+        }
+      }
+    }
+
+    return { lat: mapCenter.lat, lng: mapCenter.lng };
+  }
+
   function selectDevice(deviceId: string, centerMap = true) {
     const device = devices.find((d) => d.id === deviceId);
     if (!device) {
       setSelectedId(deviceId);
       return;
     }
+
     setSelectedId(deviceId);
     if (centerMap) {
-      setMapCenter({ lat: device.lat, lng: device.lng });
+      if (device.type === 'onu' && !hasAccurateLocation(device)) {
+        const fallback = getFallbackPointNearCenter();
+        setMapPick(fallback);
+        setNotice('Selected ONU has no accurate position. Use Move selected here or drag the marker to place it.');
+        setSidebarView('map');
+        return;
+      }
+      centerMapOnLatLng(device.lat, device.lng);
     }
   }
 
@@ -429,14 +485,32 @@ export default function App() {
 
   const counts = useMemo(() => {
     const onuDevices = devices.filter((device) => device.type === 'onu');
+    const uniqueOnuKeys = new Set<string>();
+    onuDevices.forEach((device) => {
+      if (device.serialNumber) {
+        uniqueOnuKeys.add(`serial:${device.serialNumber}`);
+      } else if (device.name) {
+        uniqueOnuKeys.add(`name:${device.name}`);
+      }
+    });
+    const payloadOnuInfo = bootstrapData[0]?.onuInfo ?? [];
+    const payloadOnuKeys = payloadOnuInfo.reduce<Set<string>>((acc, onu) => {
+      if (onu.serialNumber) {
+        acc.add(`serial:${onu.serialNumber}`);
+      } else if (onu.onuIndex) {
+        acc.add(`name:${onu.onuIndex}`);
+      }
+      return acc;
+    }, new Set<string>());
+    const mergedOnuKeys = new Set<string>([...uniqueOnuKeys, ...payloadOnuKeys]);
     const actualDevices = devices.filter((device) => !isTemporaryBootstrapDevice(device.id));
     return {
-      onu: onuDevices.length,
+      onu: payloadOnuInfo.length || mergedOnuKeys.size,
       up: onuDevices.filter((device) => isOnuUp(getDeviceOnuState(device))).length,
       users: users.length,
       devices: actualDevices.length,
     };
-  }, [devices, onuStates, users.length]);
+  }, [devices, onuStates, users.length, bootstrapData]);
 
   type PolylineProps = {
     positions: Array<[number, number]>;
@@ -499,8 +573,58 @@ export default function App() {
   const addDeviceParentOptions = useMemo(() => devices.filter((device) => device.type !== 'onu'), [devices]);
 
   async function syncOnu() {
-    await refreshBootstrap();
-    setNotice('Bootstrap sync refreshed');
+    try {
+      const olts = await api.olts();
+      const oltId = olts[0]?.id;
+      if (oltId) {
+        await api.syncOlt(oltId);
+      }
+      await refreshBootstrap();
+      setNotice(oltId ? 'Live sync triggered and bootstrap data refreshed' : 'Bootstrap sync refreshed');
+    } catch (error) {
+      console.error('Failed to trigger live sync', error);
+      setNotice('Live sync failed');
+    }
+  }
+
+  async function loadLastSuccessful() {
+    try {
+      const lastSuccessfulRows = await api.fetchLastSuccessful();
+      const payload = Array.isArray(lastSuccessfulRows) ? lastSuccessfulRows : [];
+      const bootPayload = payload[0] as { OnuState?: Record<string, unknown>; onuInfo?: Array<Record<string, unknown>>; onuDetails?: Array<Record<string, unknown>> } | undefined;
+      if (bootPayload && isValidSyncPayloadRow(bootPayload)) {
+        setBootstrapData(payload as typeof bootstrapData);
+        setDevices((currentDevices) => {
+          const devicesWithMetadata = currentDevices.map((device) => mergeBootstrapMetadata(device, bootPayload));
+          const bootstrapOnus = (bootPayload.onuInfo ?? []).map((onu, index) => bootstrapOnuToDevice(onu as OnuInfo, index, bootPayload));
+          const knownOnuKeys = new Set<string>();
+          devicesWithMetadata
+            .filter((device) => device.type === 'onu')
+            .forEach((device) => {
+              if (device.serialNumber) knownOnuKeys.add(`serial:${device.serialNumber}`);
+              if (device.name) knownOnuKeys.add(`name:${device.name}`);
+            });
+          const newBootstrapOnus = bootstrapOnus.filter((bootstrapOnu) => {
+            const serialKey = bootstrapOnu.serialNumber ? `serial:${bootstrapOnu.serialNumber}` : undefined;
+            const nameKey = bootstrapOnu.name ? `name:${bootstrapOnu.name}` : undefined;
+            return !(serialKey && knownOnuKeys.has(serialKey)) && !(nameKey && knownOnuKeys.has(nameKey));
+          });
+          return [
+            ...devicesWithMetadata.filter((device) => device.type !== 'onu'),
+            ...devicesWithMetadata.filter((device) => device.type === 'onu'),
+            ...newBootstrapOnus,
+          ];
+        });
+        setNotice('Loaded last successful sync snapshot');
+        return;
+      }
+
+      await refreshBootstrap();
+      setNotice('No last successful snapshot was available, so the live sync data was loaded instead');
+    } catch (error) {
+      console.error('Failed to load last successful sync', error);
+      setNotice('Failed to load last successful sync');
+    }
   }
 
   async function addUser(event: FormEvent<HTMLFormElement>) {
@@ -752,7 +876,7 @@ export default function App() {
       singapore: { lat: 1.3521, lng: 103.8198 },
     };
     if (regionMap[lower]) {
-      setMapCenter(regionMap[lower]);
+      centerMapOnLatLng(regionMap[lower].lat, regionMap[lower].lng);
       setSearchResults([]);
       setShowSearchResults(false);
       return;
@@ -760,7 +884,7 @@ export default function App() {
 
     const match = query.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
     if (match) {
-      setMapCenter({ lat: Number(match[1]), lng: Number(match[2]) });
+      centerMapOnLatLng(Number(match[1]), Number(match[2]));
       setSearchResults([]);
       setShowSearchResults(false);
       return;
@@ -783,7 +907,7 @@ export default function App() {
     const lat = Number(result.lat);
     const lon = Number(result.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-    setMapCenter({ lat, lng: lon });
+    centerMapOnLatLng(lat, lon);
     if (selectedId) {
       setMapPick({ lat, lng: lon });
       setNotice('Move target set for selected ONU. Click Move selected here.');
@@ -1209,6 +1333,9 @@ export default function App() {
             <div className="action-group">
               <button className="secondary-button" onClick={() => { setMapPick(undefined); setIsAddDeviceOpen(true); }}>
                 <Plus size={16} /> Add device
+              </button>
+              <button className="secondary-button" onClick={loadLastSuccessful}>
+                <RefreshCw size={16} /> Fetch last successful
               </button>
               <button className="sync-button" onClick={syncOnu}>
                 <RefreshCw size={17} /> Sync ONU

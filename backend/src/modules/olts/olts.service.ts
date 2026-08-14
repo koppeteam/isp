@@ -5,6 +5,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypt
 import { Repository } from 'typeorm';
 import { OltAccessProtocol, OltCredentialStatus, OltEventType } from '../../common/enums';
 import { Onu } from '../onus/onu.entity';
+import { OnuSyncSnapshot } from '../onus/onu-sync-snapshot.entity';
 import { Organization } from '../organizations/organization.entity';
 import { OnuHistory } from '../telemetry/onu-history.entity';
 import { RxHistory } from '../telemetry/rx-history.entity';
@@ -23,6 +24,7 @@ import { Pon } from './pon.entity';
 import { parseOnuState } from 'src/parser/onuParser/parseOnuState'
 import { parseShowOnuInfo } from 'src/parser/onuParser/parseOnuInfo'
 import { buildFailedSyncResponse, buildInProgressSyncResponse, buildUnavailableSyncResponse, buildSyncLockKey, getSyncErrorMessage, isTransientSyncError } from './sync-response.util';
+import { cacheSuccesfulResponse, isValidSuccessfulResponsePayload, now } from './last-successful-response.util';
 
 @Injectable()
 export class OltsService {
@@ -37,6 +39,7 @@ export class OltsService {
     @InjectRepository(OltEvent) private readonly oltEvents: Repository<OltEvent>,
     @InjectRepository(Organization) private readonly organizations: Repository<Organization>,
     @InjectRepository(Onu) private readonly onus: Repository<Onu>,
+    @InjectRepository(OnuSyncSnapshot) private readonly onuSyncSnapshots: Repository<OnuSyncSnapshot>,
     @InjectRepository(OnuHistory) private readonly onuHistory: Repository<OnuHistory>,
     @InjectRepository(RxHistory) private readonly rxHistory: Repository<RxHistory>,
   ) {}
@@ -197,6 +200,11 @@ export class OltsService {
       const OnuState = rawONUState ? parseOnuState(rawONUState) : {};
       const onuDetails = onuInfo.length ? await this.getONUDetails(organization.id, olt.id, onuInfo) : [];
 
+      const payload = cacheSuccesfulResponse(OnuState, onuInfo, onuDetails, now());
+      if (payload) {
+        await this.storeLastSuccessfulResponse(organization.id, olt.id, payload);
+        return [payload];
+      }
       return [{ OnuState, onuInfo, onuDetails }];
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown config command error';
@@ -285,6 +293,25 @@ export class OltsService {
           },
         });
 
+        const payload = cacheSuccesfulResponse(
+          this.normalizeOltSyncResult(oltId, startedAt, commands, commandOutputs, { ...oltMetadata, commandConfig: configCommandResult }, structuredResponse, discovered, parsedPons, createdPons, synced.createdOnus, synced.updatedOnus).onusByIndex as unknown as Record<string, unknown>,
+          discovered.map((item) => ({
+            onuIndex: item.onuIndex,
+            serialNumber: item.serialNumber,
+            slot: item.slot,
+            pon: item.port,
+            status: item.status,
+          })),
+          discovered.map((item) => ({
+            onuIndex: item.onuIndex,
+            serialNumber: item.serialNumber,
+          })),
+          now(),
+        );
+        if (payload) {
+          await this.storeLastSuccessfulResponse(organizationId, oltId, payload);
+        }
+
         return this.normalizeOltSyncResult(oltId, startedAt, commands, commandOutputs, { ...oltMetadata, commandConfig: configCommandResult }, structuredResponse, discovered, parsedPons, createdPons, synced.createdOnus, synced.updatedOnus);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown OLT polling error';
@@ -329,6 +356,18 @@ export class OltsService {
     const syncPromise = runSync();
     this.syncLocks.set(lockKey, syncPromise);
     return syncPromise;
+  }
+
+  async fetchLastSuccessful(organizationId: string, oltId: string) {
+    const snapshot = await this.onuSyncSnapshots.findOne({ where: { organizationId }, order: { updatedAt: 'DESC' } });
+    const stored = snapshot?.response as unknown;
+    const cachedEntries = Array.isArray(stored) ? stored : [];
+    const cached = cachedEntries[0] as Record<string, unknown> | undefined;
+    if (!cached || !isValidSuccessfulResponsePayload(cached)) {
+      return [];
+    }
+
+    return [cached];
   }
 
   async addCredential(organizationId: string, oltId: string, dto: CreateOltCredentialDto) {
@@ -488,6 +527,13 @@ export class OltsService {
       enablePassword: credential.enablePasswordSecret ? this.decryptSecret(credential.enablePasswordSecret) : undefined,
       pollingProfile: credential.olt.pollingProfile,
     };
+  }
+
+  private async storeLastSuccessfulResponse(organizationId: string, oltId: string, payload: Record<string, unknown>) {
+    const existing = await this.onuSyncSnapshots.findOne({ where: { organizationId } });
+    const snapshot = existing ?? this.onuSyncSnapshots.create({ organizationId, response: [payload] });
+    snapshot.response = [payload];
+    await this.onuSyncSnapshots.save(snapshot);
   }
 
   private async syncDiscoveredOnus(organizationId: string, oltId: string, discovered: DiscoveredOnu[], sampledAt: Date) {

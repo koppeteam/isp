@@ -109,6 +109,7 @@ export const api = {
     request<{ customer: Customer }>(`/customers/${customerId}/link-onu`, { customer: {} as Customer }, { method: 'POST', body: JSON.stringify({ serialNumber }) }),
   topologyDevices: () => request<TopologyDevice[]>('/topology/devices', []),
   bootstrapSync: () => request<OnuSyncPayload>('/olts/bootstrap/sync', [], { cache: 'no-store' }),
+  fetchLastSuccessful: () => request<OnuSyncPayload>('/olts/bootstrap/fetchLastSuccessful', [], { cache: 'no-store', headers: { Accept: 'application/json' } }),
   createTopologyDevice: (payload: CreateTopologyDevicePayload) =>
     request<TopologyDevice>('/topology/devices', {} as TopologyDevice, { method: 'POST', body: JSON.stringify(payload) }),
   updateTopologyDevice: (id: string, payload: Partial<CreateTopologyDevicePayload>) =>
