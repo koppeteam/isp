@@ -57,6 +57,16 @@ export class OnusController {
     return this.onus.linkCustomerToSerial(user.organizationId, customerId, dto.serialNumber);
   }
 
+  @Get('map/default-view')
+  getDefaultMapView(@CurrentUser() user: RequestUser) {
+    return this.onus.getDefaultMapView(user.organizationId);
+  }
+
+  @Patch('map/default-view')
+  setDefaultMapView(@CurrentUser() user: RequestUser, @Body() dto: { lat: number; lng: number; zoom: number; mapView?: 'satellite' | 'light' }) {
+    return this.onus.saveDefaultMapView(user.organizationId, dto);
+  }
+
   @Get('topology/devices')
   topologyDevices(@CurrentUser() user: RequestUser) {
     return this.onus.listTopologyDevices(user.organizationId);

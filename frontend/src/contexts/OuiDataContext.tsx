@@ -151,7 +151,7 @@ export function isValidSyncPayloadRow(value: unknown): value is SyncResponse[0] 
   return (
     typeof value === 'object' &&
     value !== null &&
-    typeof (value as any).OnuState === 'object' &&
+    ((value as any).OnuState === undefined || typeof (value as any).OnuState === 'object') &&
     Array.isArray((value as any).onuInfo) &&
     Array.isArray((value as any).onuDetails)
   );
@@ -234,9 +234,18 @@ export function OuiDataProvider({ children }: { children: ReactNode }) {
     void refreshBootstrap();
   }, [refreshBootstrap]);
 
-  const onuStates = useMemo(() => bootstrapData[0]?.OnuState ?? {}, [bootstrapData]);
-  const onuInfo = useMemo(() => bootstrapData[0]?.onuInfo ?? [], [bootstrapData]);
-  const onuDetails = useMemo(() => bootstrapData[0]?.onuDetails ?? [], [bootstrapData]);
+  const onuStates = useMemo(
+    () => Object.assign({}, ...bootstrapData.map((row) => row.OnuState ?? {})),
+    [bootstrapData],
+  );
+  const onuInfo = useMemo(
+    () => bootstrapData.flatMap((row) => row.onuInfo ?? []),
+    [bootstrapData],
+  );
+  const onuDetails = useMemo(
+    () => bootstrapData.flatMap((row) => row.onuDetails ?? []),
+    [bootstrapData],
+  );
 
   const value = useMemo<OuiDataContextValue>(
     () => ({

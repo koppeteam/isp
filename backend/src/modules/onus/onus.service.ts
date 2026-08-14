@@ -13,6 +13,7 @@ import { CreateTopologyDeviceDto, UpdateTopologyDeviceDto } from './dto/topology
 import { Onu } from './onu.entity';
 import { OnuSyncSnapshot } from './onu-sync-snapshot.entity';
 import { TopologyDevice } from './topology-device.entity';
+import { Organization } from '../organizations/organization.entity';
 
 @Injectable()
 export class OnusService {
@@ -23,6 +24,7 @@ export class OnusService {
     @InjectRepository(Splitter) private readonly splitters: Repository<Splitter>,
     @InjectRepository(TopologyDevice) private readonly topologyDevices: Repository<TopologyDevice>,
     @InjectRepository(OnuSyncSnapshot) private readonly onuSyncSnapshots: Repository<OnuSyncSnapshot>,
+    @InjectRepository(Organization) private readonly organizations: Repository<Organization>,
   ) {}
 
   list(organizationId: string, status?: OnuOperationalStatus) {
@@ -149,6 +151,40 @@ export class OnusService {
     }
 
     return { synced: saved.length, devices: await this.listTopologyDevices(organizationId) };
+  }
+
+  async getDefaultMapView(organizationId: string) {
+    const organization = await this.organizations.findOne({ where: { id: organizationId } });
+    const fallback = { lat: 14.6261, lng: 74.5889, zoom: 16, mapView: 'satellite' as const };
+    const current = organization?.defaultMapView;
+    if (!current || typeof current !== 'object') return fallback;
+    const lat = Number(current.lat);
+    const lng = Number(current.lng);
+    const zoom = Number(current.zoom);
+    const mapView = current.mapView === 'light' ? 'light' : 'satellite';
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return fallback;
+    return { lat, lng, zoom, mapView };
+  }
+
+  async saveDefaultMapView(organizationId: string, dto: { lat: number; lng: number; zoom: number; mapView?: 'satellite' | 'light' }) {
+    const organization = await this.organizations.findOne({ where: { id: organizationId } });
+    if (!organization) throw new NotFoundException('Organization not found');
+
+    const mapView: 'satellite' | 'light' = dto.mapView === 'light' ? 'light' : 'satellite';
+    const next: { lat: number; lng: number; zoom: number; mapView: 'satellite' | 'light' } = {
+      lat: Number(dto.lat),
+      lng: Number(dto.lng),
+      zoom: Number(dto.zoom),
+      mapView,
+    };
+
+    if (!Number.isFinite(next.lat) || !Number.isFinite(next.lng) || !Number.isFinite(next.zoom)) {
+      throw new BadRequestException('Invalid default map view payload');
+    }
+
+    organization.defaultMapView = next;
+    await this.organizations.save(organization);
+    return next;
   }
 
   async onuDetails(organizationId: string) {

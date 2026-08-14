@@ -105,6 +105,9 @@ export const api = {
   rxHistory: (onuId: string) => request<RxPoint[]>(`/telemetry/onus/${onuId}/rx-history`, USE_DEMO_DATA ? demoRx : []),
   lastRadiusSession: (username: string) => request<RadiusSession | null>(`/radius/users/${username}/last-session`, USE_DEMO_DATA ? demoRadius : null),
   createCustomer: (payload: CreateCustomerPayload) => request<Customer>('/customers', {} as Customer, { method: 'POST', body: JSON.stringify(payload) }),
+  updateCustomer: (id: string, payload: Partial<CreateCustomerPayload>) =>
+    request<Customer>(`/customers/${encodeURIComponent(id)}`, {} as Customer, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteCustomer: (id: string) => request<{ removed: boolean }>(`/customers/${encodeURIComponent(id)}`, { removed: false }, { method: 'DELETE' }),
   linkCustomerToOnu: (customerId: string, serialNumber: string) =>
     request<{ customer: Customer }>(`/customers/${customerId}/link-onu`, { customer: {} as Customer }, { method: 'POST', body: JSON.stringify({ serialNumber }) }),
   topologyDevices: () => request<TopologyDevice[]>('/topology/devices', []),
@@ -116,6 +119,9 @@ export const api = {
     request<TopologyDevice>(`/topology/devices/${encodeURIComponent(id)}`, {} as TopologyDevice, { method: 'PATCH', body: JSON.stringify(payload) }),
   removeTopologyDevice: (id: string) => request<{ removed: boolean }>(`/topology/devices/${encodeURIComponent(id)}`, { removed: false }, { method: 'DELETE' }),
   syncOnuTopology: (response: unknown) => request<{ synced: number; devices: TopologyDevice[] }>('/topology/onu-sync', { synced: 0, devices: [] }, { method: 'POST', body: JSON.stringify({ response }) }),
+  getDefaultMapView: () => request<{ lat: number; lng: number; zoom: number; mapView: 'satellite' | 'light' }>('/map/default-view', { lat: 14.6261, lng: 74.5889, zoom: 16, mapView: 'satellite' }),
+  saveDefaultMapView: (payload: { lat: number; lng: number; zoom: number; mapView: 'satellite' | 'light' }) =>
+    request<{ lat: number; lng: number; zoom: number; mapView: 'satellite' | 'light' }>('/map/default-view', payload, { method: 'PATCH', body: JSON.stringify(payload) }),
   onuDetails: () => request<OnuSyncPayload>('/onuDetails', []),
 };
 

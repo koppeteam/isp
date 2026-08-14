@@ -8,6 +8,11 @@ export async function initializeDevOrganizationId(dataSource: DataSource, slug: 
     await dataSource.initialize();
   }
 
-  const organization = await dataSource.getRepository(Organization).findOne({ where: { slug } });
-  devOrganizationId = organization?.id;
+  try {
+    const organization = await dataSource.getRepository(Organization).findOne({ where: { slug } });
+    devOrganizationId = organization?.id;
+  } catch (error) {
+    console.warn('[startup] Unable to initialize dev organization default; missing migration or column:', error);
+    devOrganizationId = undefined;
+  }
 }

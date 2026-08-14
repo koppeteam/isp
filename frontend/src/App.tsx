@@ -1,14 +1,44 @@
-import { Fragment, FormEvent, MouseEvent, WheelEvent, useEffect, useMemo, useState, useRef } from 'react';
+import React, { Fragment, FormEvent, MouseEvent, WheelEvent, useEffect, useMemo, useState, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Cable, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Edit3, GitBranch, Link2, LocateFixed, MapPin, Network, Plus, RefreshCw, Router, Save, Table2, Trash2, UserRound } from 'lucide-react';
 import { api } from './lib/api';
+import { motion } from 'framer-motion';
+import { BarChart2 } from 'lucide-react';
+const DashboardPage = React.lazy(() => import('./components/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const OnuDetailPage = React.lazy(() => import('./components/onu/OnuDetailPage').then((m) => ({ default: m.OnuDetailPage })));
+const UsersPageComponent = React.lazy(() => import('./components/UsersPage').then((m) => ({ default: m.UsersPage })));
+const DevicesPageComponent = React.lazy(() => import('./components/DevicesPage').then((m) => ({ default: m.DevicesPage })));
+const PonPageComponent = React.lazy(() => import('./components/PonPage').then((m) => ({ default: m.PonPage })));
 import { bootstrapOnuToDevice, isValidSyncPayloadRow, mergeBootstrapMetadata, useOuiData, type Device, type DeviceType, type OnuDetails, type OnuInfo, type OnuState } from './contexts/OuiDataContext';
 import type { TopologyDevice as ApiTopologyDevice } from './lib/api';
 
-type SidebarView = 'map' | 'onu' | 'user' | 'link';
+type SidebarView = 'onu' | 'user' | 'link';
+type DefaultMapView = { lat: number; lng: number; zoom: number; mapView: 'satellite' | 'light' };
 
 const globalMapBounds = { minLat: -90, maxLat: 90, minLng: -180, maxLng: 180 };
+const DEFAULT_MAP_VIEW: DefaultMapView = {
+  lat: 14.6261,
+  lng: 74.5889,
+  zoom: 16,
+  mapView: 'satellite' as const,
+};
+
+function getDefaultMapView() {
+  if (typeof window === 'undefined') return DEFAULT_MAP_VIEW;
+  try {
+    const raw = window.localStorage.getItem('isp-default-map-view');
+    if (!raw) return DEFAULT_MAP_VIEW;
+    const parsed = JSON.parse(raw) as Partial<{ lat: number; lng: number; zoom: number; mapView: string }>;
+    const lat = Number.isFinite(parsed.lat) ? Number(parsed.lat) : DEFAULT_MAP_VIEW.lat;
+    const lng = Number.isFinite(parsed.lng) ? Number(parsed.lng) : DEFAULT_MAP_VIEW.lng;
+    const zoom = Number.isFinite(parsed.zoom) ? Number(parsed.zoom) : DEFAULT_MAP_VIEW.zoom;
+    const nextMapView: 'satellite' | 'light' = parsed.mapView === 'light' ? 'light' : 'satellite';
+    return { lat, lng, zoom, mapView: nextMapView };
+  } catch {
+    return DEFAULT_MAP_VIEW;
+  }
+}
 
 function isOnuUp(state?: OnuState) {
   return state?.adminState === 'enable' && state.omccState === 'enable' && state.phaseState === 'working';
@@ -59,12 +89,14 @@ function getTileLayerConfig(view: 'satellite' | 'light') {
 
 export default function App() {
   const { bootstrapData, setBootstrapData, onuStates, onuInfo, onuDetails, users, setUsers, devices, setDevices, loading, refreshBootstrap } = useOuiData();
+  const [defaultMapView, setDefaultMapView] = useState<DefaultMapView>(() => getDefaultMapView());
   const [selectedId, setSelectedId] = useState<string>();
-  const [sidebarView, setSidebarView] = useState<SidebarView>('map');
+  const [route, setRoute] = useState<'dashboard' | 'map' | 'onu' | 'pon' | 'users' | 'devices'>('map');
+  const [sidebarView, setSidebarView] = useState<SidebarView>('onu');
   const [mapPick, setMapPick] = useState<{ lat: number; lng: number }>();
-  const [mapCenter, setMapCenter] = useState({ lat: 14.6261, lng: 74.5889 });
-  const [zoom, setZoom] = useState(16);
-  const [mapView, setMapView] = useState<'satellite' | 'light'>('satellite');
+  const [mapCenter, setMapCenter] = useState({ lat: defaultMapView.lat, lng: defaultMapView.lng });
+  const [zoom, setZoom] = useState(defaultMapView.zoom);
+  const [mapView, setMapView] = useState<'satellite' | 'light'>(defaultMapView.mapView);
   const [mapSearch, setMapSearch] = useState('');
   const leafletMapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -82,10 +114,12 @@ export default function App() {
   const [mapUrl, setMapUrl] = useState('');
   const [parsedUrlCoords, setParsedUrlCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [onuSearch, setOnuSearch] = useState('');
+  const [onuStatusFilter, setOnuStatusFilter] = useState<'all' | 'up' | 'down'>('all');
   const [onuSortKey, setOnuSortKey] = useState<'name' | 'serial' | 'status' | 'user'>('name');
   const [onuSortDirection, setOnuSortDirection] = useState<'asc' | 'desc'>('asc');
   const panState = useRef<null | { startX: number; startY: number; startLat: number; startLng: number; startCenter: { lat: number; lng: number } }>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingPick, setDraggingPick] = useState(false);
   const [draftDeviceType, setDraftDeviceType] = useState<DeviceType | ''>('');
   const [notice, setNotice] = useState<string>('');
   const [dirtyDevices, setDirtyDevices] = useState<Record<string, boolean>>({});
@@ -96,6 +130,7 @@ export default function App() {
 
   const selectedDevice = devices.find((device) => device.id === selectedId);
   const selectedMetadataDetails = selectedDevice?.metadata?.onuDetails as OnuDetails | undefined;
+  const isSelectedOnu = selectedDevice?.type === 'onu';
 
   function getDeviceOnuState(device?: Device): OnuState | undefined {
     if (!device) return undefined;
@@ -195,41 +230,59 @@ export default function App() {
     }
 
     setSelectedId(deviceId);
+    setSidebarView('onu');
+    if (device.type === 'onu') {
+      setMapPick({ lat: device.lat, lng: device.lng });
+    }
     if (centerMap) {
       if (device.type === 'onu' && !hasAccurateLocation(device)) {
         const fallback = getFallbackPointNearCenter();
         setMapPick(fallback);
         setNotice('Selected ONU has no accurate position. Use Move selected here or drag the marker to place it.');
-        setSidebarView('map');
+        setSidebarView('onu');
         return;
       }
       centerMapOnLatLng(device.lat, device.lng);
     }
   }
 
+  const handleOnuSort = (key: 'name' | 'serial' | 'status' | 'user') => {
+    setOnuSortKey((currentKey) => {
+      if (currentKey === key) {
+        setOnuSortDirection((currentDirection) => (currentDirection === 'asc' ? 'desc' : 'asc'));
+      } else {
+        setOnuSortDirection('asc');
+      }
+      return key;
+    });
+  };
+
   const sortedOnuDevices = useMemo(() => {
     const onus = devices.filter((device) => device.type === 'onu');
     const normalizedQuery = onuSearch.trim().toLowerCase();
-    const filtered = normalizedQuery
-      ? onus.filter((device) => {
-          const user = users.find((user) => user.id === device.customerId || user.serialNumber === device.serialNumber);
-          const text = `${device.name ?? ''} ${device.serialNumber ?? ''} ${user?.name ?? ''}`.toLowerCase();
-          return text.includes(normalizedQuery);
-        })
-      : onus;
+
+    const filtered = onus.filter((device) => {
+      const state = getDeviceOnuState(device);
+      const user = users.find((entry) => entry.id === device.customerId || entry.serialNumber === device.serialNumber);
+      const matchesStatus = onuStatusFilter === 'all' || (onuStatusFilter === 'up' ? isOnuUp(state) : !isOnuUp(state));
+      const matchesSearch = !normalizedQuery || [device.name ?? '', device.serialNumber ?? '', user?.name ?? ''].join(' ').toLowerCase().includes(normalizedQuery);
+      return matchesStatus && matchesSearch;
+    });
+
     return [...filtered].sort((a, b) => {
       const value = (device: typeof a) => {
         if (onuSortKey === 'serial') return device.serialNumber ?? '';
         if (onuSortKey === 'status') return isOnuUp(getDeviceOnuState(device)) ? 'up' : 'down';
-        if (onuSortKey === 'user') return users.find((user) => user.id === device.customerId || user.serialNumber === device.serialNumber)?.name ?? '';
+        if (onuSortKey === 'user') return users.find((entry) => entry.id === device.customerId || entry.serialNumber === device.serialNumber)?.name ?? '';
         return device.name ?? '';
       };
       const left = value(a).toString().toLowerCase();
       const right = value(b).toString().toLowerCase();
       if (left === right) return 0;
-      return onuSortDirection === 'asc' ? (left < right ? -1 : 1) : left < right ? 1 : -1;
+      const direction = onuSortDirection === 'asc' ? -1 : 1;
+      return left < right ? direction : direction * -1;
     });
-  }, [devices, onuSearch, onuSortKey, onuSortDirection, onuStates, users]);
+  }, [devices, onuSearch, onuSortKey, onuSortDirection, onuStatusFilter, onuStates, users]);
 
   const [expandedOnuId, setExpandedOnuId] = useState<string | undefined>(undefined);
 
@@ -238,6 +291,29 @@ export default function App() {
       void refreshBootstrap();
     }
   }, [bootstrapData.length, devices.length, loading, refreshBootstrap]);
+
+  useEffect(() => {
+    async function loadDefaultMapView() {
+      try {
+        const saved = await api.getDefaultMapView();
+        const parsed: DefaultMapView = {
+          lat: Number(saved?.lat),
+          lng: Number(saved?.lng),
+          zoom: Number(saved?.zoom),
+          mapView: saved?.mapView === 'light' ? 'light' : 'satellite',
+        };
+        if (Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng) && Number.isFinite(parsed.zoom)) {
+          setDefaultMapView(parsed);
+          setMapCenter({ lat: parsed.lat, lng: parsed.lng });
+          setZoom(parsed.zoom);
+          setMapView(parsed.mapView);
+        }
+      } catch {
+        // keep the fallback local default when the backend is unavailable
+      }
+    }
+    void loadDefaultMapView();
+  }, []);
 
   useEffect(() => {
     mapCenterRef.current = mapCenter;
@@ -365,24 +441,36 @@ export default function App() {
     const map = mapInstanceRef.current;
     if (!map) return;
     const center = map.getCenter();
-    if (Math.abs(center.lat - mapCenter.lat) > 1e-6 || Math.abs(center.lng - mapCenter.lng) > 1e-6) {
-      map.setView([mapCenter.lat, mapCenter.lng], map.getZoom(), {
+    const centerChanged = Math.abs(center.lat - mapCenter.lat) > 1e-6 || Math.abs(center.lng - mapCenter.lng) > 1e-6;
+    const zoomChanged = Math.round(map.getZoom()) !== zoom;
+    if (centerChanged || zoomChanged) {
+      map.setView([mapCenter.lat, mapCenter.lng], zoom, {
         animate: true,
-        duration: 0.3,
+        duration: 0.35,
       });
     }
-  }, [mapCenter]);
+  }, [mapCenter, zoom]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map) return;
-    if (Math.round(map.getZoom()) !== zoom) {
-      map.setZoom(zoom, { animate: true });
-    }
-  }, [zoom]);
+    if (!map || !mapReady) return;
+    const refresh = () => map.invalidateSize();
+    refresh();
+    const timer = window.setTimeout(refresh, 120);
+    return () => window.clearTimeout(timer);
+  }, [route, mapReady, selectedId]);
 
   function handleLeafletMapClick(latlng: L.LatLng) {
     const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Edit target set for the selected ONU. Use Move here to place it.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -391,6 +479,15 @@ export default function App() {
 
   function handleLeafletMapDoubleClick(latlng: L.LatLng) {
     const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Edit target set for the selected ONU. Use Move here to place it.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -399,6 +496,15 @@ export default function App() {
 
   function handleLeafletMapContextMenu(latlng: L.LatLng) {
     const nextPoint = { lat: latlng.lat, lng: latlng.lng };
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Selected ONU target updated. Save to lock the new location.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -571,6 +677,15 @@ export default function App() {
   const parentOptions = useMemo(() => devices.filter((device) => device.id !== selectedDevice?.id && device.type !== 'onu'), [devices, selectedDevice?.id]);
   // parent candidates should be non-ONU devices
   const addDeviceParentOptions = useMemo(() => devices.filter((device) => device.type !== 'onu'), [devices]);
+  const linkedOnuSerials = useMemo(
+    () => Object.fromEntries(
+      users.map((user) => {
+        const linkedOnu = devices.find((device) => device.type === 'onu' && device.customerId === user.id);
+        return [user.id, linkedOnu?.serialNumber ?? user.serialNumber ?? ''];
+      }),
+    ),
+    [users, devices],
+  );
 
   async function syncOnu() {
     try {
@@ -593,9 +708,27 @@ export default function App() {
       const payload = Array.isArray(lastSuccessfulRows) ? lastSuccessfulRows : [];
       const bootPayload = payload[0] as { OnuState?: Record<string, unknown>; onuInfo?: Array<Record<string, unknown>>; onuDetails?: Array<Record<string, unknown>> } | undefined;
       if (bootPayload && isValidSyncPayloadRow(bootPayload)) {
+        const [topologyDevices, usersRows] = await Promise.all([
+          api.topologyDevices(),
+          api.users(),
+        ]);
+
         setBootstrapData(payload as typeof bootstrapData);
+        setUsers(
+          (usersRows ?? []).map((customer) => ({
+            id: customer.id,
+            name: customer.name,
+            phone: customer.phone ?? '',
+            accountNo: customer.accountNo,
+            area: customer.address ?? '',
+            serialNumber: (topologyDevices ?? []).find((device) => device.type === 'onu' && device.customerId === customer.id)?.serialNumber ?? '',
+          }))
+        );
+
         setDevices((currentDevices) => {
-          const devicesWithMetadata = currentDevices.map((device) => mergeBootstrapMetadata(device, bootPayload));
+          const topology = (topologyDevices ?? []).map(fromApiDevice);
+          const baseDevices = topology.length ? topology : currentDevices;
+          const devicesWithMetadata = baseDevices.map((device) => mergeBootstrapMetadata(device, bootPayload));
           const bootstrapOnus = (bootPayload.onuInfo ?? []).map((onu, index) => bootstrapOnuToDevice(onu as OnuInfo, index, bootPayload));
           const knownOnuKeys = new Set<string>();
           devicesWithMetadata
@@ -1077,17 +1210,23 @@ export default function App() {
       setNotice('Geolocation is not available in this browser.');
       return;
     }
+
     browserNavigator.geolocation.getCurrentPosition(
       (position: GeolocationPosition) => {
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
+        const nextZoom = 18;
         setMapCenter({ lat, lng });
+        setZoom(nextZoom);
+        setMapPick(undefined);
         const map = mapInstanceRef.current;
         if (map) {
-          map.setView([lat, lng], map.getZoom(), { animate: true });
+          map.flyTo([lat, lng], nextZoom, { animate: true, duration: 1.1 });
         }
+        setNotice('Current GPS location centered on the map');
       },
-      () => setNotice('Unable to get current location'),
+      () => setNotice('Unable to get current location. Please allow browser location access.'),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
   }
 
@@ -1136,12 +1275,37 @@ export default function App() {
     setNotice(`${selectedDevice.type.toUpperCase()} moved to the picked location`);
   }
 
+  function clearSelectedOnuTarget() {
+    if (selectedDevice?.type === 'onu') {
+      setMapPick({ lat: selectedDevice.lat, lng: selectedDevice.lng });
+      setNotice('Target restored to the current ONU location.');
+      return;
+    }
+    setMapPick(undefined);
+  }
+
+  function resetSelectedOnuTarget() {
+    clearSelectedOnuTarget();
+    if (selectedDevice?.type === 'onu') {
+      setNotice('ONU target reset. Choose a map point or click Move here from the table.');
+    }
+  }
+
   function handleMapClick(event: MouseEvent<HTMLDivElement>) {
-    if (draggingId) return;
+    if (draggingId || draggingPick) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
     const nextPoint = viewportPointToLatLng(x, y);
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Edit target set for the selected ONU. Use Move here to place it.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -1149,11 +1313,20 @@ export default function App() {
   }
 
   function handleMapDoubleClick(event: MouseEvent<HTMLDivElement>) {
-    if (draggingId) return;
+    if (draggingId || draggingPick) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
     const nextPoint = viewportPointToLatLng(x, y);
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Edit target set for the selected ONU. Use Move here to place it.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -1179,11 +1352,20 @@ export default function App() {
 
   function handleMapContextMenu(event: MouseEvent<HTMLDivElement>) {
     event.preventDefault();
-    if (draggingId) return;
+    if (draggingId || draggingPick) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
     const nextPoint = viewportPointToLatLng(x, y);
+    if (selectedDevice) {
+      if (selectedDevice.type === 'onu') {
+        setMapPick(nextPoint);
+        setNotice('Selected ONU target updated. Save to lock the new location.');
+        return;
+      }
+      setNotice('Finish editing the selected device before opening the add-device form.');
+      return;
+    }
     const nearby = selectNearbyDevice(nextPoint);
     if (nearby) {
       selectDevice(nearby.id);
@@ -1195,8 +1377,14 @@ export default function App() {
 
   function handleMarkerPointerDown(deviceId: string, event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
+    const targetDevice = devices.find((entry) => entry.id === deviceId);
+    if (!targetDevice) return;
     if (selectedId !== deviceId) {
       selectDevice(deviceId, false);
+      return;
+    }
+    if (targetDevice.type !== 'onu') {
+      setNotice('Only the selected ONU can be moved in edit mode.');
       return;
     }
     setDraggingId(deviceId);
@@ -1209,7 +1397,27 @@ export default function App() {
     });
   }
 
+  function handlePickedPointPointerDown(event: MouseEvent<HTMLDivElement>) {
+    event.stopPropagation();
+    if (!selectedDevice || selectedDevice.type !== 'onu') return;
+    setDraggingPick(true);
+    if (!originalPositions.current[selectedDevice.id]) {
+      originalPositions.current[selectedDevice.id] = { lat: selectedDevice.lat, lng: selectedDevice.lng };
+    }
+  }
+
   function handleMarkerPointerMove(event: MouseEvent<HTMLDivElement>) {
+    if (draggingPick) {
+      const map = mapInstanceRef.current;
+      const container = leafletMapRef.current;
+      if (!map || !container) return;
+      const rect = container.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      const latlng = map.containerPointToLatLng(L.point(px, py));
+      setMapPick({ lat: latlng.lat, lng: latlng.lng });
+      return;
+    }
     if (!draggingId) return;
     const map = mapInstanceRef.current;
     const container = leafletMapRef.current;
@@ -1234,6 +1442,14 @@ export default function App() {
   }
 
   async function handleMarkerPointerUp() {
+    if (draggingPick) {
+      setDraggingPick(false);
+      if (selectedDevice && selectedDevice.type === 'onu') {
+        setDirtyDevices((cur) => ({ ...cur, [selectedDevice.id]: true }));
+        setNotice('Position changed — click Save to persist');
+      }
+      return;
+    }
     if (!draggingId) return;
     const device = devices.find((entry) => entry.id === draggingId);
     setDraggingId(null);
@@ -1256,6 +1472,13 @@ export default function App() {
     } else {
       setNotice('Save failed');
     }
+  }
+
+  async function saveSelectedDevicePosition() {
+    if (!selectedDevice) return;
+    await saveDevicePosition(selectedDevice.id);
+    setSidebarView('onu');
+    setMapPick(undefined);
   }
 
   async function saveAllPositions() {
@@ -1283,8 +1506,11 @@ export default function App() {
       delete next[deviceId];
       return next;
     });
+    if (selectedId === deviceId) {
+      setMapPick({ lat: original.lat, lng: original.lng });
+    }
     delete originalPositions.current[deviceId];
-    setNotice('Marker reset to default position');
+    setNotice('Marker reset to previous position');
   }
 
   function resetAllMarkerPositions() {
@@ -1297,16 +1523,113 @@ export default function App() {
     setNotice('All moved markers reset to default positions');
   }
 
+  function openMapAtDevice(deviceId: string, useDefaultView = false) {
+    setRoute('map');
+    const device = devices.find((entry) => entry.id === deviceId);
+    setSelectedId(deviceId);
+    setSidebarView('onu');
+    if (useDefaultView) {
+      setMapCenter({ lat: defaultMapView.lat, lng: defaultMapView.lng });
+      setZoom(defaultMapView.zoom);
+      setMapView(defaultMapView.mapView);
+      setMapPick(device ? { lat: device.lat, lng: device.lng } : { lat: defaultMapView.lat, lng: defaultMapView.lng });
+      setNotice(device ? 'Edit mode active — use the temporary pin to move the ONU.' : 'Default map view opened with a temporary pin.');
+      return;
+    }
+    if (device) {
+      setMapCenter({ lat: device.lat, lng: device.lng });
+      setMapPick({ lat: device.lat, lng: device.lng });
+      setNotice('ONU selected in edit mode.');
+    }
+  }
+
+  async function saveCurrentMapAsDefault() {
+    const nextDefault: DefaultMapView = { lat: mapCenter.lat, lng: mapCenter.lng, zoom, mapView };
+    try {
+      const saved = await api.saveDefaultMapView(nextDefault);
+      const parsed: DefaultMapView = {
+        lat: Number(saved?.lat),
+        lng: Number(saved?.lng),
+        zoom: Number(saved?.zoom),
+        mapView: saved?.mapView === 'light' ? 'light' : 'satellite',
+      };
+      if (Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng) && Number.isFinite(parsed.zoom)) {
+        setDefaultMapView(parsed);
+        window.localStorage.setItem('isp-default-map-view', JSON.stringify(parsed));
+      }
+    } catch {
+      window.localStorage.setItem('isp-default-map-view', JSON.stringify(nextDefault));
+    }
+    setNotice('Default map view saved');
+  }
+
+  function applyDefaultMapView(view: DefaultMapView) {
+    setDefaultMapView(view);
+    setMapCenter({ lat: view.lat, lng: view.lng });
+    setZoom(view.zoom);
+    setMapView(view.mapView);
+    setMapPick(undefined);
+    const map = mapInstanceRef.current;
+    if (map) {
+      map.setView([view.lat, view.lng], view.zoom, { animate: true, duration: 0.9 });
+      map.invalidateSize();
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('isp-default-map-view', JSON.stringify(view));
+    }
+  }
+
+  async function resetMapToDefaultView() {
+    try {
+      const nextDefault = await api.getDefaultMapView();
+      const parsed: DefaultMapView = {
+        lat: Number(nextDefault?.lat),
+        lng: Number(nextDefault?.lng),
+        zoom: Number(nextDefault?.zoom),
+        mapView: nextDefault?.mapView === 'light' ? 'light' : 'satellite',
+      };
+      if (Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng) && Number.isFinite(parsed.zoom)) {
+        applyDefaultMapView(parsed);
+        setNotice('Map reset to default view');
+        return;
+      }
+    } catch {
+      // fallback to local default if backend is unavailable
+    }
+
+    const fallback = getDefaultMapView();
+    applyDefaultMapView(fallback);
+    setNotice('Map reset to default view');
+  }
+
   return (
     <div className="app-shell">
-      <aside className="app-sidebar">
+      <header className="top-nav">
+        <nav>
+          {[
+            { key: 'dashboard', label: 'Dashboard', icon: <BarChart2 size={16} /> },
+            { key: 'map', label: 'Map' },
+            { key: 'onu', label: 'ONU' },
+            { key: 'pon', label: 'PON' },
+            { key: 'users', label: 'Users' },
+            { key: 'devices', label: 'Devices' },
+          ].map((item) => (
+            <button key={item.key} className={route === item.key ? 'active' : ''} onClick={() => setRoute(item.key as any)}>
+              {item.icon ?? null}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {route === 'map' && (
+        <aside className="app-sidebar">
         <div className="brand-block">
           <span>OUI Control</span>
-          <h2>Operations</h2>
+          <h2>Map Controls</h2>
         </div>
         <nav className="sidebar-nav" aria-label="Sidebar navigation">
           {[
-            { key: 'map', label: 'MAP', icon: <MapPin size={18} /> },
             { key: 'onu', label: 'ONU', icon: <Cable size={18} /> },
             { key: 'user', label: 'USER', icon: <UserRound size={18} /> },
             { key: 'link', label: 'LINK', icon: <Link2 size={18} /> },
@@ -1322,8 +1645,75 @@ export default function App() {
           <span>Active ONUs</span>
         </div>
       </aside>
+        )}
 
       <main className="topology-app">
+        {route !== 'map' && (
+          <div className="content-overlay">
+            {route === 'dashboard' && (
+              <section className="dashboard-page">
+                <div style={{ padding: 6 }}>
+                  {/* Lazy load dashboard component */}
+                  <React.Suspense fallback={<div>Loading dashboard…</div>}>
+                    <DashboardPage />
+                  </React.Suspense>
+                </div>
+              </section>
+            )}
+
+            {route === 'users' && (
+              <React.Suspense fallback={<div style={{ padding: '20px' }}>Loading users…</div>}>
+                <UsersPageComponent
+                  users={users}
+                  setUsers={setUsers}
+                  onuSerialNumbers={onuInfo.map((o) => o.serialNumber)}
+                  linkedOnuSerials={linkedOnuSerials}
+                />
+              </React.Suspense>
+            )}
+
+            {route === 'devices' && (
+              <React.Suspense fallback={<div style={{ padding: '20px' }}>Loading devices…</div>}>
+                <DevicesPageComponent
+                  devices={devices}
+                  setDevices={setDevices}
+                  users={users}
+                  onuInfo={onuInfo}
+                  onSelectForMap={(device) => {
+                    setRoute('map');
+                    selectDevice(device.id);
+                  }}
+                />
+              </React.Suspense>
+            )}
+
+            {route === 'onu' && (
+              <section className="onu-page">
+                <header className="command-bar"><h1>ONU Inventory</h1></header>
+                <div className="table-card">
+                  <React.Suspense fallback={<div>Loading ONU details…</div>}>
+                    <OnuDetailPage
+                      selectedId={selectedId}
+                      onOpenInMap={(id: string) => openMapAtDevice(id, false)}
+                      onOpenDefaultMap={() => openMapAtDevice(selectedId ?? '', true)}
+                      onSelect={(id?: string) => setSelectedId(id)}
+                    />
+                  </React.Suspense>
+                </div>
+              </section>
+            )}
+
+            {route === 'pon' && (
+              <React.Suspense fallback={<div style={{ padding: '20px' }}>Loading PON data…</div>}>
+                <PonPageComponent
+                  devices={devices}
+                  onuInfo={onuInfo}
+                  onuDetails={onuDetails}
+                />
+              </React.Suspense>
+            )}
+          </div>
+        )}
         <section className="map-stage">
           <header className="command-bar">
             <div>
@@ -1331,7 +1721,19 @@ export default function App() {
               <h1>ONU network map</h1>
             </div>
             <div className="action-group">
-              <button className="secondary-button" onClick={() => { setMapPick(undefined); setIsAddDeviceOpen(true); }}>
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  if (isSelectedOnu) {
+                    setNotice('Finish the ONU edit flow before creating a new device.');
+                    return;
+                  }
+                  setMapPick(undefined);
+                  setIsAddDeviceOpen(true);
+                }}
+                disabled={isSelectedOnu}
+                title={isSelectedOnu ? 'Finish ONU edit mode before creating a device' : 'Add a new device'}
+              >
                 <Plus size={16} /> Add device
               </button>
               <button className="secondary-button" onClick={loadLastSuccessful}>
@@ -1390,12 +1792,29 @@ export default function App() {
                 <button type="button" className={mapView === 'satellite' ? 'active' : ''} onClick={() => setMapView('satellite')}>Satellite</button>
                 <button type="button" className={mapView === 'light' ? 'active' : ''} onClick={() => setMapView('light')}>Light</button>
               </div>
-              {selectedDevice && mapPick && (
+              <button type="button" className="secondary-button" onClick={saveCurrentMapAsDefault}>Set default view</button>
+              <button type="button" className="ghost-button" onClick={resetMapToDefaultView}>Reset to default view</button>
+              {selectedDevice && (
                 <div className="map-move-panel">
-                  <span>Move {selectedDevice.type.toUpperCase()} to picked target</span>
+                  <span>{mapPick ? `Edit ${selectedDevice.type.toUpperCase()} on default location` : `Selected ${selectedDevice.type.toUpperCase()} ready for edit`}</span>
                   <div className="move-actions">
-                    <button type="button" className="secondary-button" onClick={moveSelectedToPick}>Move selected here</button>
-                    <button type="button" className="ghost-button" onClick={() => setMapPick(undefined)}>Clear target</button>
+                    {mapPick && (
+                      <button type="button" className="secondary-button" onClick={moveSelectedToPick}>Move here</button>
+                    )}
+                    {dirtyDevices[selectedDevice.id] && (
+                      <button type="button" className="sync-button" onClick={() => void saveSelectedDevicePosition()}>Save</button>
+                    )}
+                    {Object.keys(dirtyDevices).length > 0 && (
+                      <button type="button" className="secondary-button" onClick={() => void saveAllPositions()}>Save all</button>
+                    )}
+                    {dirtyDevices[selectedDevice.id] && (
+                      <button type="button" className="ghost-button" onClick={() => resetMarkerPosition(selectedDevice.id)}>Reset</button>
+                    )}
+                    {mapPick ? (
+                      <button type="button" className="ghost-button" onClick={resetSelectedOnuTarget}>Clear target</button>
+                    ) : (
+                      <button type="button" className="ghost-button" onClick={resetSelectedOnuTarget}>Reset target</button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1449,7 +1868,7 @@ export default function App() {
                     onClick={(event) => {
                       event.stopPropagation();
                       if (selectedId === device.id && device.type === 'onu') {
-                        setSidebarView('map');
+                        setSidebarView('onu');
                         return;
                       }
                       selectDevice(device.id);
@@ -1468,7 +1887,7 @@ export default function App() {
                           onMouseDown={(event) => event.stopPropagation()}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setSidebarView('map');
+                            setSidebarView('onu');
                             selectDevice(device.id, false);
                           }}
                           title="Edit selected ONU"
@@ -1493,7 +1912,18 @@ export default function App() {
                   ? { left: `${point.x}%`, top: `${point.y}%` }
                   : { left: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).x}%`, top: `${project(mapPick.lat, mapPick.lng, mapCenter, zoom).y}%` };
                 return (
-                  <div className="picked-point" style={pickedStyle}>
+                  <div
+                    className="picked-point"
+                    style={pickedStyle}
+                    onMouseDown={(event) => {
+                      event.stopPropagation();
+                      if (!selectedDevice || selectedDevice.type !== 'onu') return;
+                      setDraggingPick(true);
+                      if (!originalPositions.current[selectedDevice.id]) {
+                        originalPositions.current[selectedDevice.id] = { lat: selectedDevice.lat, lng: selectedDevice.lng };
+                      }
+                    }}
+                  >
                     <LocateFixed size={16} />
                   </div>
                 );
@@ -1511,125 +1941,86 @@ export default function App() {
         <aside className="control-panel">
           {notice && <div className="notice-banner">{notice}</div>}
 
-          {sidebarView === 'map' && (
-            <>
-              <section className="panel-block">
-                <div className="panel-header">
-                  <h2><MapPin size={18} /> Device placement</h2>
-                  <button type="button" className="ghost-button" onClick={() => setIsAddDeviceOpen(true)}><Plus size={16} /> New device</button>
+          {selectedDevice && selectedDevice.type === 'onu' && (
+            <section className="panel-block selected-asset-card">
+              <div className="panel-header">
+                <h2><Cable size={18} /> Selected ONU</h2>
+                <span className="pill">Edit mode</span>
+              </div>
+              <div className="selected-asset-grid">
+                <div>
+                  <label>Serial</label>
+                  <strong>{selectedDevice.serialNumber ?? selectedDevice.name}</strong>
                 </div>
-                <p className="helper-text">Click on the map to drop a pin and create a new device, or place devices manually below.</p>
-              </section>
+                <div>
+                  <label>Status</label>
+                  <strong className={isOnuUp(selectedState) ? 'text-up' : 'text-down'}>{isOnuUp(selectedState) ? 'Working' : 'Down'}</strong>
+                </div>
+                <div>
+                  <label>Location</label>
+                  <strong>{selectedDevice.lat.toFixed(5)}, {selectedDevice.lng.toFixed(5)}</strong>
+                </div>
+                <div>
+                  <label>Parent</label>
+                  <strong>{devices.find((device) => device.id === selectedDevice.parentId)?.name ?? 'Root'}</strong>
+                </div>
+              </div>
 
-              <section className="panel-block">
-                <h2><Save size={18} /> Unsaved changes</h2>
-                {Object.keys(dirtyDevices).length ? (
-                  <>
-                    <p className="helper-text">{Object.keys(dirtyDevices).length} device(s) moved — save to persist.</p>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button type="button" onClick={() => saveAllPositions()}><Save size={16} /> Save all</button>
-                      {selectedDevice && dirtyDevices[selectedDevice.id] && (
-                        <button type="button" onClick={() => saveDevicePosition(selectedDevice.id)}><Save size={16} /> Save selected</button>
-                      )}
-                      <button type="button" className="ghost-button" onClick={() => resetAllMarkerPositions()}><RefreshCw size={16} /> Reset all</button>
-                      {selectedDevice && dirtyDevices[selectedDevice.id] && (
-                        <button type="button" className="ghost-button" onClick={() => resetMarkerPosition(selectedDevice.id)}><RefreshCw size={16} /> Reset selected</button>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="empty-state">No unsaved position changes</p>
-                )}
-              </section>
+              <form
+                className="selected-asset-form"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  const parentId = String(form.get('parentId') || '');
+                  const customerId = String(form.get('customerId') || '');
+                  const nextParent = parentId || null;
+                  const nextCustomer = customerId || null;
+                  const saved = await api.updateTopologyDevice(selectedDevice.id, {
+                    parentId: nextParent,
+                    customerId: nextCustomer,
+                    latitude: selectedDevice.lat,
+                    longitude: selectedDevice.lng,
+                  });
+                  setDevices((current) => current.map((device) =>
+                    device.id === selectedDevice.id
+                      ? { ...device, parentId: saved.id ? saved.parentId ?? undefined : nextParent ?? undefined, customerId: saved.customerId ?? nextCustomer ?? undefined }
+                      : device,
+                  ));
+                  setSidebarView('onu');
+                  setNotice('ONU details updated');
+                }}
+              >
+                <label className="field-label">Parent device</label>
+                <select name="parentId" defaultValue={selectedDevice.parentId ?? ''}>
+                  <option value="">No parent</option>
+                  {parentOptions.map((device) => (
+                    <option key={device.id} value={device.id}>{device.name}</option>
+                  ))}
+                </select>
 
-              <section className="panel-block">
-                <h2><MapPin size={18} /> Add device</h2>
-                <form onSubmit={addDevice}>
-                  <select name="type" required value={draftDeviceType} onChange={(event) => setDraftDeviceType(event.target.value as DeviceType)}>
-                    <option value="">Device type</option>
-                    <option value="router">Router</option>
-                    <option value="splitter">Splitter</option>
-                    <option value="olt">OLT</option>
-                    <option value="onu">ONU</option>
-                  </select>
-                  <input name="name" placeholder="Device name" />
-                  <select name="parentId" disabled={!draftDeviceType || draftDeviceType === 'onu'}>
-                    <option value="">No parent</option>
-                    {addDeviceParentOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
-                  </select>
-                  {draftDeviceType === 'onu' && (
-                    <select name="serialNumber">
-                      <option value="">ONU serial number</option>
-                      {onuInfo.map((onu) => <option key={onu.serialNumber} value={onu.serialNumber}>{onu.serialNumber}</option>)}
-                    </select>
+                <label className="field-label">Linked user</label>
+                <select name="customerId" defaultValue={selectedDevice.customerId ?? ''}>
+                  <option value="">Unlinked</option>
+                  {users.map((user) => (
+                    <option key={user.id} value={user.id}>{user.name}</option>
+                  ))}
+                </select>
+
+                <div className="move-actions">
+                  {mapPick && (
+                    <button type="button" className="secondary-button" onClick={moveSelectedToPick}>Move here</button>
                   )}
-                  <div className="coordinate-row">
-                    <input name="lat" placeholder="Lat" defaultValue={mapPick?.lat.toFixed(6) ?? '12.971600'} />
-                    <input name="lng" placeholder="Long" defaultValue={mapPick?.lng.toFixed(6) ?? '77.594600'} />
-                  </div>
-                  <button><Plus size={16} /> Add to map</button>
-                </form>
-              </section>
-
-              <section className="panel-block detail-block">
-                <h2><Cable size={18} /> Selected device</h2>
-                {selectedDevice ? (
-                  <>
-                    <div className={`status-banner ${isOnuUp(selectedState) ? 'up' : 'down'}`}>
-                      {selectedDevice.name} {selectedDevice.type === 'onu' ? (isOnuUp(selectedState) ? 'is working' : 'is down') : 'selected'}
-                    </div>
-                    <form key={selectedDevice.id} onSubmit={updateSelected}>
-                      <select name="userId" defaultValue={selectedUser?.id ?? ''}>
-                        <option value="">Link user</option>
-                        {users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
-                      </select>
-                      <select name="parentId" defaultValue={selectedDevice.parentId ?? ''}>
-                        <option value="">Change parent</option>
-                        {parentOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
-                      </select>
-                      <select name="serialNumber" defaultValue={selectedDevice.serialNumber ?? ''}>
-                        <option value="">ONU SN</option>
-                        {onuInfo.map((onu) => <option key={onu.serialNumber} value={onu.serialNumber}>{onu.serialNumber}</option>)}
-                      </select>
-                      <div className="coordinate-row">
-                        <input name="lat" type="number" step="0.000001" defaultValue={selectedDevice.lat} />
-                        <input name="lng" type="number" step="0.000001" defaultValue={selectedDevice.lng} />
-                      </div>
-                      <button><Save size={16} /> Save changes</button>
-                    </form>
-                    {mapPick && (
-                      <div className="map-action-row">
-                        <button type="button" className="secondary-button" onClick={moveSelectedToPick}>Move selected here</button>
-                        <button type="button" className="ghost-button" onClick={() => setMapPick(undefined)}>Clear move target</button>
-                      </div>
-                    )}
-                    {selectedDetails && (
-                      <dl className="onu-grid">
-                        <div><dt>RX ONU</dt><dd>{selectedDetails.opticalInfo.rxOpticalLevelOnu} dBm</dd></div>
-                        <div><dt>RX OLT</dt><dd>{selectedDetails.opticalInfo.rxOpticalLevelOlt} dBm</dd></div>
-                        <div><dt>TX</dt><dd>{selectedDetails.opticalInfo.txOpticalLevel} dBm</dd></div>
-                        <div><dt>Distance</dt><dd>{selectedDetails.distance.distance} m</dd></div>
-                        <div><dt>Voltage</dt><dd>{selectedDetails.opticalInfo.powerFeedVoltage} V</dd></div>
-                        <div><dt>Temp</dt><dd>{selectedDetails.opticalInfo.temperature} C</dd></div>
-                      </dl>
-                    )}
-                    <button
-                      className="danger-button"
-                      onClick={async () => {
-                        await api.removeTopologyDevice(selectedDevice.id);
-                        setDevices((current) => current.filter((device) => device.id !== selectedDevice.id));
-                        setSelectedId(undefined);
-                        setNotice('Marker removed from the topology');
-                      }}
-                    >
-                      <Trash2 size={16} /> Remove from map
-                    </button>
-                  </>
-                ) : (
-                  <p className="empty-state">Sync ONU data or add a device, then select a marker.</p>
-                )}
-              </section>
-            </>
+                  {dirtyDevices[selectedDevice.id] && (
+                    <button type="button" className="sync-button" onClick={() => { void saveSelectedDevicePosition(); }}>Save</button>
+                  )}
+                  {dirtyDevices[selectedDevice.id] && (
+                    <button type="button" className="ghost-button" onClick={() => resetMarkerPosition(selectedDevice.id)}>Reset</button>
+                  )}
+                  <button type="button" className="ghost-button" onClick={clearSelectedOnuTarget}>Clear target</button>
+                  <button type="submit" className="secondary-button">Apply</button>
+                </div>
+              </form>
+            </section>
           )}
 
           {sidebarView === 'onu' && (
@@ -1640,23 +2031,40 @@ export default function App() {
               </div>
               <div className="search-toolbar">
                 <input type="search" placeholder="Search ONUs" value={onuSearch} onChange={(event) => setOnuSearch(event.target.value)} />
+                <select value={onuStatusFilter} onChange={(event) => setOnuStatusFilter(event.target.value as 'all' | 'up' | 'down')}>
+                  <option value="all">All Status</option>
+                  <option value="up">Up</option>
+                  <option value="down">Down</option>
+                </select>
                 <select value={onuSortKey} onChange={(event) => setOnuSortKey(event.target.value as typeof onuSortKey)}>
-                  <option value="name">Name</option>
-                  <option value="serial">Serial</option>
-                  <option value="status">Status</option>
-                  <option value="user">User</option>
+                  <option value="name">Sort by name</option>
+                  <option value="serial">Sort by serial</option>
+                  <option value="status">Sort by status</option>
+                  <option value="user">Sort by user</option>
                 </select>
                 <button type="button" className="ghost-button" onClick={() => setOnuSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}>
-                  {onuSortDirection === 'asc' ? 'Asc' : 'Desc'}
+                  {onuSortDirection === 'asc' ? 'Ascending' : 'Descending'}
                 </button>
               </div>
               <div className="table-card scrollable">
                 <table>
                   <thead>
                     <tr>
-                      <th>ONU</th>
-                      <th>Status</th>
-                      <th>User</th>
+                      <th>
+                        <button type="button" className="sort-button" onClick={() => handleOnuSort('name')}>
+                          ONU {onuSortKey === 'name' ? (onuSortDirection === 'asc' ? '↑' : '↓') : ''}
+                        </button>
+                      </th>
+                      <th>
+                        <button type="button" className="sort-button" onClick={() => handleOnuSort('status')}>
+                          Status {onuSortKey === 'status' ? (onuSortDirection === 'asc' ? '↑' : '↓') : ''}
+                        </button>
+                      </th>
+                      <th>
+                        <button type="button" className="sort-button" onClick={() => handleOnuSort('user')}>
+                          User {onuSortKey === 'user' ? (onuSortDirection === 'asc' ? '↑' : '↓') : ''}
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1667,7 +2075,10 @@ export default function App() {
                       const detail = getDeviceOnuDetails(device);
                       return (
                         <Fragment key={device.id}>
-                          <tr className={selectedId === device.id ? 'selected-row' : ''} onClick={() => { selectDevice(device.id); setExpandedOnuId((prev) => (prev === device.id ? undefined : device.id)); }}>
+                          <tr
+                            className={`${selectedId === device.id ? 'selected-row' : ''} ${isOnuUp(state) ? '' : 'offline-row'}`}
+                            onClick={() => { selectDevice(device.id); setExpandedOnuId((prev) => (prev === device.id ? undefined : device.id)); }}
+                          >
                             <td>{device.serialNumber ?? device.name}</td>
                             <td><span className={`mini-pill ${isOnuUp(state) ? 'up' : 'down'}`}>{isOnuUp(state) ? 'Up' : 'Down'}</span></td>
                             <td>{linkedUser?.name ?? 'Unlinked'}</td>
@@ -1697,7 +2108,19 @@ export default function App() {
                                     {selectedId === device.id && (
                                       <div className="map-action-row">
                                         <p>Click the map to choose a new target, then use the move control below.</p>
-                                        <button type="button" className="ghost-button" onClick={() => setSidebarView('map')}>Show map</button>
+                                        <div className="move-actions">
+                                          {mapPick ? (
+                                            <button type="button" className="secondary-button" onClick={moveSelectedToPick}>Move here</button>
+                                          ) : (
+                                            <button type="button" className="secondary-button" onClick={() => {
+                                              setMapPick({ lat: device.lat, lng: device.lng });
+                                              setNotice('ONU target set to its current location. Move it to a new point to update the target.');
+                                            }}>
+                                              Move to ONU
+                                            </button>
+                                          )}
+                                          <button type="button" className="ghost-button" onClick={resetSelectedOnuTarget}>Reset target</button>
+                                        </div>
                                       </div>
                                     )}
                                     <div className="onu-expansion-summary">

@@ -15,6 +15,12 @@ async function bootstrap() {
     await dataSource.initialize();
   }
 
+  try {
+    await dataSource.runMigrations();
+  } catch (error) {
+    console.warn('[startup] Unable to run pending migrations:', error);
+  }
+
   const initialOrgSlug = process.env.INITIAL_ORG_SLUG;
   if (initialOrgSlug) {
     await initializeDevOrganizationId(dataSource, initialOrgSlug);
